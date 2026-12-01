@@ -10,6 +10,7 @@ RUN npm install --omit=dev --no-audit --no-fund "matter-server@${MATTER_SERVER_V
  && npm cache clean --force
 
 COPY matter-viewer.html matter-viewer-server.mjs ./
+COPY demo/ ./demo/
 
 # Everything that must survive an update lives in /data:
 #   /data/matter               controller identity (fabric keys) of the Matter server

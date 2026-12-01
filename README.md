@@ -48,6 +48,18 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 
 ## Getting started
 
+### Try it first: demo mode
+
+No devices needed, nothing real is touched:
+
+```bash
+git clone https://github.com/sp33dlink/mattereye.git
+cd mattereye
+node matter-viewer-server.mjs --demo
+```
+
+Open http://localhost:5581. You get 13 simulated devices with a week of history, an offline device, a weak Thread link and a battery running low. A **Demo** chip in the header reminds you. Everything you change goes to a throwaway database that is deleted when you stop the server.
+
 ### Option 1: with its own Matter server (Node.js)
 
 ```bash
@@ -122,6 +134,7 @@ Use this on your home network only. The connection is plain HTTP; never forward 
 | `--port N` | `PORT` | `5581` | Port of the dashboard. |
 | `--matter` | | off | Also start the Matter server (`npx matter-server`, listening on 127.0.0.1:5580 only). |
 | `--matter-ws URL` | `MATTER_WS` | `ws://localhost:5580/ws` | Matter server to use. |
+| `--demo` | | off | Simulated devices and a throwaway database (or `--db FILE`, filled with demo data if it doesn't exist). |
 | `--iface NAME` | `IFACE` | see below | Network interface the Matter server uses (with `--matter`). |
 | `--storage DIR` | `MATTER_STORAGE` | `./data` | Where the Matter server keeps the controller identity (with `--matter`). |
 | `--db FILE` | `VIEWER_DB` | `./viewer-data.sqlite` | MatterEye's database. |
@@ -145,29 +158,15 @@ To record around the clock, MatterEye has to keep running. Run it on an always-o
 
 ## Development
 
-No dependencies to install. A simulated Matter server with 13 sample devices lets you work without touching real ones:
+No dependencies to install. Demo mode (`npm run demo`) lets you work without touching real devices. The simulated devices live in [`demo/`](demo).
 
 ```bash
 npm test
 ```
 
-This runs [`test/smoke.mjs`](test/smoke.mjs): it starts the simulated server and the helper on test ports with a throwaway database, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`).
+This runs [`test/smoke.mjs`](test/smoke.mjs): it starts the helper in demo mode on a test port, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`).
 
-To click around yourself:
-
-```bash
-node test/seed.mjs /tmp/mv-test.sqlite
-```
-
-```bash
-PORT=5590 node test/mock-matter.mjs
-```
-
-```bash
-node matter-viewer-server.mjs --matter-ws ws://localhost:5590/ws --port 5591 --db /tmp/mv-test.sqlite
-```
-
-Then open http://localhost:5591. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
+To try a change next to a running MatterEye, use another port: `node matter-viewer-server.mjs --demo --port 5591`. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 

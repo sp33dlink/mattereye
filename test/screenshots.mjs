@@ -6,7 +6,7 @@ import { launch } from "./cdp.mjs";
 
 const out = path.resolve(process.argv[2] || "docs/screenshots");
 fs.mkdirSync(out, { recursive: true });
-const stack = await startStack({ mockPort: 5694, port: 5695 });
+const stack = await startStack({ port: 5695 });
 const chrome = await launch();
 const pause = ms => new Promise(r => setTimeout(r, ms));
 const shot = name => path.join(out, name);
@@ -18,6 +18,8 @@ async function open(width, height, opts) {
   await page.waitFor(`document.querySelectorAll(".card[data-n]").length >= 13`);
   await pause(1500);                                    // history, battery and availability data
   await page.eval(`render(); 0`);
+  // the screenshots show MatterEye as it looks with real devices
+  await page.eval(`document.head.insertAdjacentHTML("beforeend", "<style>#demochip{display:none!important}</style>"); 0`);
   return page;
 }
 // clicks an element inside the page (the page handles clicks by delegation)

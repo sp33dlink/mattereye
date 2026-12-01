@@ -245,6 +245,7 @@ details.raw[open]>summary{color:var(--text)}
 .setgrid .sel,.setgrid > .txt{width:100%}
 
 .icongrid button.act{border-color:var(--accent);background:var(--accent-soft);color:var(--accent)}
+.chip.demochip{border-color:color-mix(in srgb,var(--accent) 55%,var(--line));background:var(--accent-soft);color:var(--accent)}
 .chip.warnchip{border-color:color-mix(in srgb,var(--warn) 50%,var(--line));color:var(--warn)}
 .seglbl{color:var(--muted);font-size:12.5px;margin-left:4px}
 .card.sel{border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
@@ -288,6 +289,7 @@ details.raw[open]>summary{color:var(--text)}
     <button data-act="view" data-v="thread">Thread</button>
   </div>
   <div class="spacer"></div>
+  <button class="chip demochip small" id="demochip" data-act="demoinfo" style="display:none" title="Simulated devices">Demo</button>
   <button class="chip warnchip small" id="histchip" data-act="histinfo" style="display:none">History off</button>
   <span class="muted small" id="cinfo"></span>
   <button class="btn addbtn" data-act="add" title="Add devices"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add devices</span></button>
@@ -1152,7 +1154,9 @@ function render() {
   const si = S.serverInfo;
   document.getElementById("cinfo").textContent = S.status === "online"
     ? `${S.nodes.size} nodes${si && si.sdk_version ? " · server " + si.sdk_version : ""}`
-    : S.status === "connecting" ? "Connecting…" : (S.error || "Offline");
+    : S.status === "connecting" ? "Connecting…" : "Not connected";
+  document.getElementById("cinfo").title = S.status === "online" ? "" : S.error || "";
+  document.getElementById("demochip").style.display = backend && backend.demo ? "" : "none";
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("act", b.dataset.v === S.view);
   const hc = document.getElementById("histchip");
   hc.style.display = backend ? "none" : "";
@@ -1172,7 +1176,8 @@ function connHtml() {
     <h2>${S.status === "connecting" ? "Connecting to the Matter server…" : "Not connected"}</h2>
     <p class="muted">This page talks to a Matter server (python-matter-server compatible WebSocket API). Start one together with the viewer:</p>
     <pre class="mono" style="background:var(--panel2);padding:10px;border-radius:8px;white-space:pre-wrap">node matter-viewer-server.mjs --matter</pre>
-    <p class="muted">or enter the address of a Matter server that is already running:</p>
+    <p class="muted">No devices yet? Try MatterEye with simulated ones: <span class="mono">node matter-viewer-server.mjs --demo</span></p>
+    <p class="muted">Or enter the address of a Matter server that is already running:</p>
     <div class="row" style="margin-top:12px">
       <input class="txt" id="wsurl" style="flex:1;min-width:240px" value="${esc(defaultWsUrl())}">
       <button class="btn primary" data-act="reconnect">Connect</button>
@@ -1882,6 +1887,12 @@ document.addEventListener("click", async ev => {
       savePrefs(); closeModal(); render(); break;
     }
     case "histinfo": openHistInfo(); break;
+    case "demoinfo": openModal(`<h2>Demo mode</h2>
+      <p class="small muted">These devices are simulated, so try anything: switch, rename, record values, add rooms. Changes go to a
+      throwaway database that is deleted when the server stops. Your real devices and data are not touched.</p>
+      <p class="small muted">To use your own devices, start without <span class="mono">--demo</span>:</p>
+      <pre class="mono" style="background:var(--panel2);padding:10px;border-radius:8px;white-space:pre-wrap">node matter-viewer-server.mjs --matter</pre>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="modalclose">OK</button></div>`); break;
     case "gtoggle": { const g = groupById(t.dataset.g); if (g) await groupPower(g, !groupState(g).on); break; }
     case "gon": { const g = groupById(t.dataset.g); if (g) await groupPower(g, true); break; }
     case "goff": { const g = groupById(t.dataset.g); if (g) await groupPower(g, false); break; }

@@ -5,6 +5,7 @@
 //
 //   node matter-viewer-server.mjs            # viewer at http://localhost:5581
 //   node matter-viewer-server.mjs --matter   # also starts the Matter server for you
+//   node matter-viewer-server.mjs --demo     # simulated devices, nothing real is touched
 //
 // What it does:
 //   * serves matter-viewer.html on http://127.0.0.1:5581 (this computer only; with --lan also on the home network)
@@ -18,6 +19,9 @@
 // Options (flags or environment variables):
 //   --port 5581            PORT
 //   --matter-ws URL        MATTER_WS   (default ws://localhost:5580/ws)
+//   --demo                 demo mode: starts a simulated Matter server with sample devices and uses a throwaway,
+//                          pre-filled database (or --db FILE, filled if it doesn't exist yet). The real
+//                          viewer-data.sqlite and Matter server are never touched.
 //   --matter               also start `npx matter-server` (the Open Home Foundation Matter server)
 //   --iface NAME           IFACE  network interface for matter-server (default: the one with the default route)
 //   --storage DIR          MATTER_STORAGE  matter-server's data = the controller identity (default: data/ next to this script)
@@ -46,7 +50,8 @@ const argv = process.argv.slice(2);
 const arg = (name, def) => { const i = argv.indexOf("--" + name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def; };
 const flag = name => argv.includes("--" + name);
 const PORT = Number(arg("port", process.env.PORT || 5581));
-const MATTER_WS = arg("matter-ws", process.env.MATTER_WS || "ws://localhost:5580/ws");
+const DEMO = flag("demo");
+let MATTER_WS = arg("matter-ws", process.env.MATTER_WS || "ws://localhost:5580/ws");
 const DEFAULT_KEEP_DAYS = Number(arg("keep-days", 365));
 const OFFLINE_GRACE_MS = Number(arg("offline-grace", 180)) * 1000;
 const LAN = flag("lan");
@@ -77,7 +82,26 @@ if (flag("matter")) {
   pipe(matterProc.stdout); pipe(matterProc.stderr);
   matterProc.on("exit", c => { log("matter-server exited with code", c); matterProc = null; });
 }
-const shutdown = () => { if (matterProc) matterProc.kill("SIGINT"); setTimeout(() => process.exit(0), 300); };
+/* ---------- optional: demo mode (simulated Matter server) ---------- */
+let demoProc = null, demoDb = null;
+if (DEMO) {
+  if (flag("matter") || argv.includes("--matter-ws")) { console.error("--demo can't be combined with --matter or --matter-ws"); process.exit(1); }
+  demoProc = spawn(process.execPath, [path.join(DIR, "demo", "matter-demo.mjs")], { env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
+  MATTER_WS = await new Promise((resolve, reject) => {
+    let out = "";
+    demoProc.stdout.on("data", d => { out += d; const m = out.match(/ws:\/\/\S+/); if (m) resolve(m[0]); });
+    demoProc.on("exit", c => reject(new Error("demo server exited with code " + c)));
+  });
+  if (!argv.includes("--db")) demoDb = path.join(os.tmpdir(), `mattereye-demo-${process.pid}.sqlite`);
+  log("demo mode: simulated devices on", MATTER_WS);
+  process.on("exit", () => demoProc?.kill());
+}
+const shutdown = () => {
+  if (matterProc) matterProc.kill("SIGINT");
+  if (demoProc) demoProc.kill();
+  if (demoDb) for (const f of [demoDb, demoDb + "-wal", demoDb + "-shm"]) try { fs.rmSync(f); } catch {}
+  setTimeout(() => process.exit(0), 300);
+};
 process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);
 
 /* ---------- database + migrations ---------- */
@@ -111,7 +135,8 @@ const CONFIG_MIGRATIONS = [
   cfg => cfg,
 ];
 
-const DB_FILE = path.resolve(arg("db", process.env.VIEWER_DB || path.join(DIR, "viewer-data.sqlite")));
+const DB_FILE = path.resolve(DEMO ? (demoDb || arg("db")) : arg("db", process.env.VIEWER_DB || path.join(DIR, "viewer-data.sqlite")));
+if (DEMO && !fs.existsSync(DB_FILE)) execFileSync(process.execPath, [path.join(DIR, "demo", "seed.mjs"), DB_FILE]);
 const existed = fs.existsSync(DB_FILE);
 const db = new DatabaseSync(DB_FILE);
 db.exec("PRAGMA journal_mode = WAL");
@@ -457,7 +482,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/status") {
       const count = db.prepare("SELECT count(*) AS c FROM samples").get().c;
-      return json(res, 200, { ok: true, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
+      return json(res, 200, { ok: true, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
     }
     if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
     if (url.pathname === "/api/config" && req.method === "PUT") {

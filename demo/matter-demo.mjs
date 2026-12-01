@@ -1,20 +1,21 @@
-// Simulated Matter server (WebSocket API) with sample devices from mock.js.
-// Usage: node test/mock-matter.mjs            → ws://localhost:5590/ws  (PORT env to change)
+// Simulated Matter server (WebSocket API) with the demo devices from devices.js.
+// Normally started by `node matter-viewer-server.mjs --demo`. On its own:
+//   node demo/matter-demo.mjs           → ws://localhost:5590/ws  (PORT env to change, PORT=0 for any free port)
 // Simulating a freshly started Matter server (env):
-//   MOCK_RECONNECT_MS=3000   every node is listed as unavailable at first and comes back after this delay
-//   MOCK_STAY_OFFLINE=7,8    these nodes stay unavailable (e.g. to test the helper's --offline-grace)
+//   DEMO_RECONNECT_MS=3000   every node is listed as unavailable at first and comes back after this delay
+//   DEMO_STAY_OFFLINE=7,8    these nodes stay unavailable (e.g. to test the helper's --offline-grace)
 // Testing command handling:
-//   MOCK_DELAY_MS=1500       every command / ping answers after this delay
-//   MOCK_SILENT=9,10         these nodes never answer commands, pings or writes (timeouts)
+//   DEMO_DELAY_MS=1500       every command / ping answers after this delay
+//   DEMO_SILENT=9,10         these nodes never answer commands, pings or writes (timeouts)
 import http from "node:http";
 import crypto from "node:crypto";
 import fs from "node:fs";
 
 globalThis.window = globalThis;
-window.MOCK_DELAY_MS = Number(process.env.MOCK_DELAY_MS || 0);
-window.MOCK_SILENT = (process.env.MOCK_SILENT || "").split(",").filter(Boolean).map(Number);
-eval(fs.readFileSync(new URL("./mock.js", import.meta.url), "utf8"));
-const MockWS = globalThis.WebSocket;
+window.DEMO_DELAY_MS = Number(process.env.DEMO_DELAY_MS || 0);
+window.DEMO_SILENT = (process.env.DEMO_SILENT || "").split(",").filter(Boolean).map(Number);
+eval(fs.readFileSync(new URL("./devices.js", import.meta.url), "utf8"));
+const DemoWS = globalThis.WebSocket;
 
 function sendFrame(sock, text) {
   const payload = Buffer.from(text);
@@ -29,7 +30,7 @@ server.on("upgrade", (req, sock) => {
   const key = req.headers["sec-websocket-key"];
   const accept = crypto.createHash("sha1").update(key + "258EAFA5-E914-47DA-95CA-C5AB0DC85B11").digest("base64");
   sock.write(`HTTP/1.1 101 Switching Protocols\r\nUpgrade: websocket\r\nConnection: Upgrade\r\nSec-WebSocket-Accept: ${accept}\r\n\r\n`);
-  const m = new MockWS("x");
+  const m = new DemoWS("x");
   const timers = [];
   m.onmessage = ev => {
     const msg = RECONNECT_MS ? JSON.parse(ev.data) : null;
@@ -65,7 +66,7 @@ server.on("upgrade", (req, sock) => {
   }, 2000);
   sock.on("close", () => { clearInterval(t); timers.forEach(clearTimeout); });
 });
-const PORT = Number(process.env.PORT || 5590);
-const RECONNECT_MS = Number(process.env.MOCK_RECONNECT_MS || 0);
-const STAY_OFFLINE = new Set((process.env.MOCK_STAY_OFFLINE || "").split(",").filter(Boolean));
-server.listen(PORT, "127.0.0.1", () => console.log(`simulated Matter server on ws://localhost:${PORT}/ws`));
+const PORT = Number(process.env.PORT ?? 5590);
+const RECONNECT_MS = Number(process.env.DEMO_RECONNECT_MS || 0);
+const STAY_OFFLINE = new Set((process.env.DEMO_STAY_OFFLINE || "").split(",").filter(Boolean));
+server.listen(PORT, "127.0.0.1", () => console.log(`simulated Matter server on ws://localhost:${server.address().port}/ws`));
