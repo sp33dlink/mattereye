@@ -111,7 +111,7 @@ main{padding:18px 20px 60px;max-width:1500px;margin:0 auto}
 .batsvg .b-num-out{fill:var(--bc)}
 .batsvg .b-num-in{fill:var(--trk);stroke:var(--bc);stroke-width:3.2px;stroke-linejoin:round;paint-order:stroke fill}
 .batsvg .b-goo{fill:var(--bc);stroke:var(--bc);stroke-width:3.2px;stroke-linejoin:round}
-.bat[data-bk],.tag[data-nt]{cursor:help}
+.bat[data-bk],.tag[data-bk],.tag[data-nt]{cursor:help}
 #battip{position:fixed;z-index:90;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 10px 30px rgba(0,0,0,.28);
   padding:11px 13px;width:330px;font-size:12.5px;display:none;max-height:calc(100vh - 16px);overflow:auto}
 .tipbody .tipwide{grid-column:1/-1}
@@ -888,9 +888,11 @@ function batterySvg(pct, fill) {
 function batteryChipHtml(k, p) {
   const e = batteryEst(k, p);
   if (e && e.status === "ok" && e.remainingDays < 30)
-    return `<span class="tag ${e.remainingDays < 10 ? "bad" : "warn"}">${batteryHtml(p)}${esc(fmtRemaining(e.remainingDays))} left</span>`;
+    return `<span class="tag ${runtimeClass(e)}" data-bk="${esc(p.k)}" data-bep="${p.ep}">${batteryHtml(p)}${esc(fmtRemaining(e.remainingDays))} left</span>`;
   return `<span class="tag batchip">${batteryHtml(p)}</span>`;
 }
+// warn/bad when the battery runs out within 30/10 days (chip tint and the panel's Runtime)
+const runtimeClass = e => e && e.status === "ok" && e.remainingDays < 30 ? (e.remainingDays < 10 ? "bad" : "warn") : "";
 function batteryHtml(p, withLabel = true) {
   if (!p || !p.battery) return "";
   const c = batteryClass(p);
@@ -1391,7 +1393,7 @@ function drawerHtml(n) {
   if (p) {
     const rows = [];
     if (p.battery) {
-      rows.push(["Battery", batteryHtml(p) + histBtn(`${k}/${p.ep}/47/12`, nodeName(n) + " · Battery")]);
+      rows.push(["Battery", (p.pct != null ? `<span class="bat ${batteryClass(p)}">${p.pct} %</span>` : batteryHtml(p)) + histBtn(`${k}/${p.ep}/47/12`, nodeName(n) + " · Battery")]);
       const rt = runtimeHtml(k, p);
       if (rt) rows.push(["Runtime", rt]);
       if (p.voltage) rows.push(["Voltage", p.voltage.toFixed(2) + " V"]);
@@ -2474,7 +2476,7 @@ function lineChartSvg(pts, from, to, unit, offline = [], bucket = 0) {
     <circle class="xd" r="4" fill="var(--accent)" stroke="var(--panel)" stroke-width="2" style="display:none"/>
     <rect x="${L}" y="0" width="${W - L - R}" height="${H}" fill="transparent" class="hit"/>
   </svg><div class="tip"></div>
-  ${offs.length ? `<div class="small" style="color:var(--bad);margin-top:2px">Red dotted: device offline · ${fmtDur(offMs)} in this period</div>` : ""}</div>`;
+  ${offs.length ? `<div class="small" style="color:var(--bad);margin-top:2px">Offline for ${fmtDur(offMs)} in this period</div>` : ""}</div>`;
 }
 function fmtDur(ms) {
   const m = Math.round(ms / 60000);
@@ -2559,7 +2561,8 @@ function runtimeHtml(k, p) {
   if (!e || e.status === "none") return `<span class="muted">Collecting data…</span>`;
   if (e.status === "collecting") return `<span class="muted">Collecting data — ${e.drop > 0 ? "−" + r1(e.drop) + " %" : "no drop yet"} ${esc(estBasis(e))}. An estimate needs at least 3 days and a 2 % drop.</span>`;
   if (e.status === "steady") return `<span class="muted">No measurable drain ${esc(estBasis(e))}</span>`;
-  return `<b>${esc(fmtRemaining(e.remainingDays))}</b> <span class="muted">· empty around ${fmtDate(e.emptyAt)}</span>
+  const rc = runtimeClass(e);
+  return `<b${rc ? ` style="color:var(--${rc})"` : ""}>${esc(fmtRemaining(e.remainingDays))}</b> <span class="muted">· empty around ${fmtDate(e.emptyAt)}</span>
     <div class="small muted">${fmtRate(e.perDay)} · ${esc(estBasis(e))}</div>`;
 }
 // hover panel with everything we know about a battery
