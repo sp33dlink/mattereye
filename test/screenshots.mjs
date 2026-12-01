@@ -15,7 +15,7 @@ async function open(width, height, opts) {
   const page = await chrome.newPage();
   await page.viewport(width, height, opts);
   await page.goto(stack.url + "/");
-  await page.waitFor(`document.querySelectorAll(".card[data-n]").length >= 13`);
+  await page.waitFor(`(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (groupById(c.dataset.g.replace(/^g:/, ""))?.members.length || 0), 0)) >= 13`);
   await pause(1500);                                    // history, battery and availability data
   await page.eval(`render(); 0`);
   // the screenshots show MatterEye as it looks with real devices

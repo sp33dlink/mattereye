@@ -16,7 +16,7 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 - **History.** Record any value (temperature, power, position, battery, …) with one click. Only changes are stored, so a year of data stays small. Charts mark the periods a device was offline.
 - **Outage tracking.** When a device went offline, for how long, and how often it dropped in the last week.
 - **Focused filters.** *Offline*, *Battery warnings* (low, running out within a month, or draining much faster than the previous battery; shortest time left first) and *Weak connection* (worst first) show just what matters for each problem.
-- **Control.** Lights, plugs, blinds, thermostats and locks, plus groups. Switches only flip once the device has confirmed the command, with a timeout you can set globally or per device.
+- **Control.** Lights, plugs, blinds, thermostats and locks, plus groups. A color wheel with white tones and color presets, which can give every light in a group its own color. Switches only flip once the device has confirmed the command, with a timeout you can set globally or per device.
 - **Your layout.** Rooms, groups, names, icons and device types, sorted by drag and drop. All of it is stored by MatterEye only, nothing is written to the devices.
 - **On your phone.** Optional access from other devices on your home network, protected by a password.
 - **Small.** One HTML file and one Node.js script, using only Node's built-in modules and its built-in SQLite. No build step.

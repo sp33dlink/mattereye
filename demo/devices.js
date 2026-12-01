@@ -49,10 +49,10 @@
       attrs: { ...bat(0, 95, 0, "CR2450"), "1/29/0": [{ "0": 263, "1": 1 }], "1/29/1": [1030], "1/1030/0": 1, "2/29/0": [{ "0": 262, "1": 1 }], "2/29/1": [1024], "2/1024/0": 23011 } }),
     node(9, { vendor: "Philips", product: "Hue White Ambiance E27", ext: "1111222233334444", role: 5,
       nb: [nb(EXT.light, -58, 3, false, true, true)],
-      attrs: { ...wired(0), "1/29/0": [{ "0": 268, "1": 1 }], "1/29/1": [3, 6, 8, 768], "1/6/0": true, "1/8/0": 200, "1/768/65532": 16, "1/768/7": 300, "1/768/8": 2 } }),
+      attrs: { ...wired(0), "1/29/0": [{ "0": 269, "1": 1 }], "1/29/1": [3, 6, 8, 768], "1/6/0": true, "1/8/0": 200, "1/768/65532": 25, "1/768/7": 58823, "1/768/8": 0, "1/768/0": 200, "1/768/1": 230, "1/768/16395": 153, "1/768/16396": 500 } }),
     node(10, { vendor: "Philips", product: "Hue White Ambiance E27", ext: "5555666677778888", role: 5,
       nb: [nb("1111222233334444", -55, 3, false, true, true)],
-      attrs: { ...wired(0), "1/29/0": [{ "0": 268, "1": 1 }], "1/29/1": [3, 6, 8, 768], "1/6/0": true, "1/8/0": 120, "1/768/65532": 16, "1/768/7": 300, "1/768/8": 2 } }),
+      attrs: { ...wired(0), "1/29/0": [{ "0": 269, "1": 1 }], "1/29/1": [3, 6, 8, 768], "1/6/0": true, "1/8/0": 120, "1/768/65532": 25, "1/768/7": 300, "1/768/8": 2, "1/768/0": 30, "1/768/1": 200, "1/768/16395": 153, "1/768/16396": 500 } }),
     node(11, { vendor: "Philips", product: "Hue White Ambiance E27", ext: "9999AAAABBBBCCCC", role: 5,
       nb: [nb("1111222233334444", -61, 3, false, true, true)],
       attrs: { ...wired(0), "1/29/0": [{ "0": 268, "1": 1 }], "1/29/1": [3, 6, 8, 768], "1/6/0": false, "1/8/0": 120, "1/768/65532": 16, "1/768/7": 300, "1/768/8": 2 } }),
@@ -93,6 +93,9 @@
           const upd = (p, v) => { n.attributes[p] = v; this._emit(ser({ event: "attribute_updated", data: [a.node_id, p, v] })); };
           if (a.command_name === "Toggle") upd(`${a.endpoint_id}/6/0`, !n.attributes[`${a.endpoint_id}/6/0`]);
           if (a.command_name === "MoveToLevelWithOnOff") upd(`${a.endpoint_id}/8/0`, a.payload.level);
+          if (a.command_name === "MoveToColorTemperature") { upd(`${a.endpoint_id}/768/7`, a.payload.colorTemperatureMireds); upd(`${a.endpoint_id}/768/8`, 2); }
+          if (a.command_name === "MoveToHueAndSaturation") { upd(`${a.endpoint_id}/768/0`, a.payload.hue); upd(`${a.endpoint_id}/768/1`, a.payload.saturation); upd(`${a.endpoint_id}/768/8`, 0); }
+          if (a.command_name === "MoveToColor") { upd(`${a.endpoint_id}/768/3`, a.payload.colorX); upd(`${a.endpoint_id}/768/4`, a.payload.colorY); upd(`${a.endpoint_id}/768/8`, 1); }
           if (a.command_name === "UpOrOpen") upd(`${a.endpoint_id}/258/14`, 0);
           if (a.command_name === "DownOrClose") upd(`${a.endpoint_id}/258/14`, 10000);
           if (a.command_name === "GoToLiftPercentage") upd(`${a.endpoint_id}/258/14`, a.payload.liftPercent100thsValue);

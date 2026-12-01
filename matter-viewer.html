@@ -203,6 +203,32 @@ details.raw[open]>summary{color:var(--text)}
 .lrow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;border-top:1px solid var(--line);font-size:12.5px;cursor:pointer}
 .lrow:first-child{border-top:0}
 
+/* color: circle button, swatches, kelvin slider, picker */
+.colorbtn{width:30px;height:30px;border-radius:50%;border:0;flex:none;cursor:pointer;padding:0;box-shadow:0 0 0 1px var(--line),inset 0 0 0 2px rgba(255,255,255,.18)}
+.colorbtn:disabled{opacity:.5;cursor:default}
+.swatch{display:inline-block;width:11px;height:11px;border-radius:50%;margin-right:6px;vertical-align:-1px;box-shadow:0 0 0 1px color-mix(in srgb,var(--text) 18%,transparent)}
+input[type=range].ctk{-webkit-appearance:none;appearance:none;height:8px;border-radius:999px;background:var(--ctgrad);outline:none;margin:8px 0}
+input[type=range].ctk::-webkit-slider-thumb{-webkit-appearance:none;width:20px;height:20px;border-radius:50%;background:var(--thumb);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);cursor:pointer}
+input[type=range].ctk::-moz-range-thumb{width:15px;height:15px;border-radius:50%;background:var(--thumb);border:3px solid #fff;box-shadow:0 1px 4px rgba(0,0,0,.45);cursor:pointer}
+input[type=range].ctk.idle{opacity:.5}
+input[type=range].ctk.idle::-webkit-slider-thumb{background:var(--panel)}
+input[type=range].ctk.idle::-moz-range-thumb{background:var(--panel)}
+input[type=range].ctk:disabled{opacity:.35}
+.pk-head{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+.pk-head h2{margin:0}
+.pk-cur{width:26px;height:26px;border-radius:50%;flex:none;box-shadow:0 0 0 1px var(--line)}
+.pk-members{display:flex;flex-wrap:wrap;gap:6px}
+.pk-wheel{position:relative;width:min(240px,68vw);aspect-ratio:1;border-radius:50%;margin:14px auto;touch-action:none;cursor:crosshair;
+  background:radial-gradient(circle closest-side,#fff,rgba(255,255,255,0)),conic-gradient(from 90deg,red,yellow,lime,cyan,blue,magenta,red)}
+.pk-dot{position:absolute;width:20px;height:20px;border-radius:50%;border:3px solid #fff;box-shadow:0 0 0 1px rgba(0,0,0,.35),0 2px 6px rgba(0,0,0,.35);transform:translate(-50%,-50%);pointer-events:none}
+.pk-whites,.pk-presets{display:flex;flex-wrap:wrap;gap:10px;align-items:center;justify-content:center}
+.pk-sw{width:34px;height:34px;border-radius:50%;border:0;padding:0;cursor:pointer;box-shadow:0 0 0 1px var(--line),inset 0 0 0 2px rgba(255,255,255,.18)}
+.pk-add{background:var(--panel2);color:var(--muted);display:grid;place-items:center}
+.pk-add svg{width:16px;height:16px}
+.pk-pre{position:relative;display:inline-flex}
+.pk-del{position:absolute;top:-6px;right:-6px;width:18px;height:18px;border-radius:50%;border:0;background:var(--bad);color:#fff;display:grid;place-items:center;padding:0;cursor:pointer}
+.pk-del svg{width:11px;height:11px}
+.pk-h3{display:flex;justify-content:space-between;align-items:center;font-size:13px;margin:18px 0 10px}
 /* modal + toast */
 .modal{position:fixed;inset:0;z-index:60;display:none;place-items:center;background:rgba(10,12,16,.4)}
 .modal.open{display:grid}
@@ -317,10 +343,10 @@ const PREF_KEY = "matterViewer.prefs.v1";
 const prefs = (() => {
   let p = {};
   try { p = JSON.parse(localStorage.getItem(PREF_KEY) || "{}"); } catch (e) {}
-  return Object.assign({ wsUrl: "", vis: {}, aliases: {}, raw: {}, rooms: [], groups: [], nodeRoom: {}, tracked: {}, groupBy: "room", cardHide: {}, cmdTimeout: 5, nodeTimeout: {}, nodeIcon: {}, nodeType: {} }, p);
+  return Object.assign({ wsUrl: "", vis: {}, aliases: {}, raw: {}, rooms: [], groups: [], nodeRoom: {}, tracked: {}, groupBy: "room", cardHide: {}, cmdTimeout: 5, nodeTimeout: {}, nodeIcon: {}, nodeType: {}, colorPresets: [] }, p);
 })();
 // Settings shared with the companion server (if the page was opened through it)
-const SHARED_KEYS = ["vis", "aliases", "rooms", "groups", "nodeRoom", "tracked", "groupBy", "order", "cardHide", "keepDays", "cmdTimeout", "nodeTimeout", "nodeIcon", "nodeType"];
+const SHARED_KEYS = ["vis", "aliases", "rooms", "groups", "nodeRoom", "tracked", "groupBy", "order", "cardHide", "keepDays", "cmdTimeout", "nodeTimeout", "nodeIcon", "nodeType", "colorPresets"];
 let backend = null, saveTimer = null;
 function savePrefs() {
   try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {}
@@ -348,6 +374,7 @@ async function initBackend() {
     else for (const k of SHARED_KEYS) if (cfg[k] !== undefined) prefs[k] = cfg[k];
     if (!prefs.cardHide || typeof prefs.cardHide !== "object") prefs.cardHide = {};
     for (const key of ["nodeTimeout", "nodeIcon", "nodeType"]) if (!prefs[key] || typeof prefs[key] !== "object") prefs[key] = {};
+    if (!Array.isArray(prefs.colorPresets)) prefs.colorPresets = [];
   } catch (e) { backend = null; }
 }
 function defaultWsUrl() {
@@ -1005,16 +1032,19 @@ function describe(n, ep) {
     }
   }
   if (has(n, ep, 768)) {
-    const fm = Number(A(n, ep, 768, 65532) || 0), caps = Number(A(n, ep, 768, 16394) || 0);
-    const ctSup = !!(fm & 16) || !!(caps & 16) || A(n, ep, 768, 7) != null;
-    const hsSup = !!(fm & 1) || !!(caps & 1);
+    const fm = Number(A(n, ep, 768, 65532) || 0), capBits = Number(A(n, ep, 768, 16394) || 0);
+    const ctSup = !!(fm & 16) || !!(capBits & 16) || A(n, ep, 768, 7) != null;
+    const hsSup = !!(fm & 1) || !!(capBits & 1);
+    const caps = colorCaps(n, ep), lc = lightColor(n, ep), colorSup = hsSup || caps.xy;
     if (ctSup) {
-      const m = A(n, ep, 768, 7);
-      const mn = A(n, ep, 768, 16395) || 153, mx = A(n, ep, 768, 16396) || 500;
-      out.ctrls.push({ k: "ct", m, mn, mx });
-      if (typeof m === "number" && m > 0 && A(n, ep, 768, 8) === 2) rd("Color temp", Math.round(1e6 / m), "K");
+      const [mn, mx] = ctRange(n, ep);
+      out.ctrls.push({ k: "ct", m: lc && lc.ct, mn, mx });
+      if (!colorSup && lc && lc.ct != null) rd("Color temp", kelvin(lc.ct), "K");
     }
-    if (hsSup) out.ctrls.push({ k: "hs", h: A(n, ep, 768, 0) ?? 0, s: A(n, ep, 768, 1) ?? 0 });
+    if (colorSup) {
+      out.ctrls.push({ k: "color", c: lc });
+      if (lc && out.on !== false) { rd("Color", colorName(lc), ""); out.readings[out.readings.length - 1].swatch = colorCss(lc); }
+    }
   }
   if (has(n, ep, 69)) {
     const v = A(n, ep, 69, 0);
@@ -1129,6 +1159,7 @@ const ICONS = {
   eye:'<path d="M2 12s3.5-7 10-7 10 7 10 7-3.5 7-10 7S2 12 2 12z"/><circle cx="12" cy="12" r="3"/>',
   eyeoff:'<path d="M3 3l18 18M10.6 5.1A10 10 0 0 1 12 5c6.5 0 10 7 10 7a17 17 0 0 1-3.2 4M6.6 6.6A17 17 0 0 0 2 12s3.5 7 10 7a9.7 9.7 0 0 0 5.4-1.6M9.9 9.9a3 3 0 0 0 4.2 4.2"/>',
   x:'<path d="M6 6l12 12M18 6L6 18"/>',
+  plus:'<path d="M12 5v14M5 12h14"/>',
   edit:'<path d="M4 20h4L19 9l-4-4L4 16z"/>',
   refresh:'<path d="M20 11a8 8 0 0 0-14.9-3M4 5v4h4M4 13a8 8 0 0 0 14.9 3M20 19v-4h-4"/>',
   code:'<path d="M8 8l-4 4 4 4M16 8l4 4-4 4"/>',
@@ -1189,6 +1220,7 @@ function render() {
 
   renderDrawer();
   if (S.queue.length || document.getElementById("modal").classList.contains("open")) renderModalIfQueue();
+  if (S.picker && !PK.drag) renderPicker();
 }
 
 function connHtml() {
@@ -1333,7 +1365,7 @@ function cardHtml(n) {
   const items = shown.slice(0, 4);
   const more = shown.length - items.length;
   const stateHtml = items.length ? items.map(r =>
-    `<div class="stline"><span class="lbl">${esc(r.multi ? r.multi + " · " + r.label : r.label)}</span><span class="val" ${r.cls ? `style="color:var(--${r.cls})"` : ""}>${esc(r.value)}${r.unit ? " " + esc(r.unit) : ""}</span></div>`
+    `<div class="stline"><span class="lbl">${esc(r.multi ? r.multi + " · " + r.label : r.label)}</span><span class="val" ${r.cls ? `style="color:var(--${r.cls})"` : ""}>${r.swatch ? `<span class="swatch" style="background:${r.swatch}"></span>` : ""}${esc(r.value)}${r.unit ? " " + esc(r.unit) : ""}</span></div>`
   ).join("") + (more > 0 ? `<div class="small muted">+${more} more</div>` : "")
     : sm.items.length ? "" : `<div class="small muted">${sm.eps.length ? "No live values" : "No visible endpoints"}</div>`;
   const tags = [];
@@ -1500,14 +1532,14 @@ function endpointHtml(n, ep, visible) {
   const parts = [];
   // readings (sensors) — show non-control readings big
   const ctrlKinds = new Set(d.ctrls.map(c => c.k));
-  const readOnly = d.readings.filter(r => !((ctrlKinds.has("onoff") && (r.label === "State" || r.label === "Level")) || (ctrlKinds.has("ct") && r.label === "Color temp")));
+  const readOnly = d.readings.filter(r => !((ctrlKinds.has("onoff") && (r.label === "State" || r.label === "Level")) || (ctrlKinds.has("ct") && r.label === "Color temp") || (ctrlKinds.has("color") && r.label === "Color")));
   if (readOnly.length) parts.push(`<div class="readings">${readOnly.map(r => `<div><div class="small muted">${esc(r.label)}${dashBtn(k, ep, r.label)}${r.series ? histBtn(r.series, nodeName(n) + " · " + r.label) : ""}</div><div class="reading"><span class="big" ${r.cls ? `style="color:var(--${r.cls})"` : ""}>${esc(r.value)}</span><span class="muted">${esc(r.unit)}</span></div></div>`).join("")}</div>`);
   for (const r of readOnly) if (r.series && prefs.tracked[r.series]) parts.push(chartBlock(r.series, r.label, HIST[r.series.split("/").slice(2).join("/")].unit));
   for (const c of d.ctrls) {
     if (c.k === "onoff") parts.push(`<div class="ctl"><span class="lbl">Power</span><button class="sw ${c.on ? "on" : ""} ${S.busy.has(`${k}/${ep}/toggle`) ? "busy" : ""}" ${S.busy.has(`${k}/${ep}/toggle`) ? "disabled aria-busy=\"true\"" : ""} data-act="toggle" data-n="${k}" data-ep="${ep}" ${dis}></button><span class="spacer"></span><div class="seg"><button data-act="cmd" data-n="${k}" data-ep="${ep}" data-cl="6" data-c="On" ${dis}>On</button><button data-act="cmd" data-n="${k}" data-ep="${ep}" data-cl="6" data-c="Off" ${dis}>Off</button></div></div>`);
     if (c.k === "level") parts.push(`<div class="ctl"><span class="lbl">Brightness${dashBtn(k, ep, "Level")}</span><input class="grow" type="range" min="${c.mn}" max="${c.mx}" value="${c.lv}" data-act="level" data-n="${k}" data-ep="${ep}" ${dis}><span class="val">${c.pct}%</span></div>`);
-    if (c.k === "ct") parts.push(`<div class="ctl"><span class="lbl">Color temp${dashBtn(k, ep, "Color temp")}</span><input class="grow ct" type="range" min="${c.mn}" max="${c.mx}" value="${c.m ?? c.mn}" data-act="ct" data-n="${k}" data-ep="${ep}" ${dis} style="direction:rtl"><span class="val">${c.m ? Math.round(1e6 / c.m) + " K" : "—"}</span></div>`);
-    if (c.k === "hs") parts.push(`<div class="ctl"><span class="lbl">Color</span><input class="grow" type="range" min="0" max="254" value="${c.h}" data-act="hue" data-n="${k}" data-ep="${ep}" ${dis} style="accent-color:hsl(${Math.round(c.h / 254 * 360)} 80% 50%)"><span class="val" style="color:hsl(${Math.round(c.h / 254 * 360)} 80% 50%)">●</span></div>`);
+    if (c.k === "ct") parts.push(`<div class="ctl"><span class="lbl">Color temp${ctrlKinds.has("color") ? "" : dashBtn(k, ep, "Color temp")}</span>${ctSliderHtml(`data-act="ct" data-n="${k}" data-ep="${ep}" ${dis}`, c.mn, c.mx, c.m)}</div>`);
+    if (c.k === "color") parts.push(`<div class="ctl"><span class="lbl">Color${dashBtn(k, ep, "Color")}</span><button class="colorbtn" data-act="colorpick" data-n="${k}" data-ep="${ep}" ${dis} style="background:${colorCss(c.c)}" title="Choose a color" aria-label="Choose a color"></button><span class="small muted">${esc(colorName(c.c))}</span></div>`);
     if (c.k === "lock") {
       const confirm = S.confirm === `${k}/${ep}/unlock`;
       parts.push(`<div class="ctl"><span class="lbl">Lock</span><div class="seg"><button data-act="lock" data-n="${k}" data-ep="${ep}" ${dis} class="${c.ls === 1 ? "act" : ""}">Lock</button><button data-act="unlock" data-n="${k}" data-ep="${ep}" ${dis} class="${c.ls === 2 ? "act" : ""}" ${confirm ? 'style="color:var(--bad);font-weight:700"' : ""}>${confirm ? "Confirm unlock" : "Unlock"}</button></div></div>`);
@@ -2012,6 +2044,9 @@ document.addEventListener("click", async ev => {
     case "settings": openSettings(); break;
     case "add": openAdd(); break;
     case "modalclose": closeModal(); break;
+    case "colorpick": openColorPicker({ k, ep: t.dataset.ep }); break;
+    case "gcolorpick": openColorPicker({ g: t.dataset.g }); break;
+    case "pkmem": case "pkwhite": case "pkpreset": case "pkedit": case "pkdel": case "pksave": pkAction(a, t); break;
     case "startqueue": startQueue(); break;
     case "savesettings": {
       const v = document.getElementById("wsurl2").value.trim(); prefs.wsUrl = v; savePrefs(); closeModal();
@@ -2036,7 +2071,11 @@ document.addEventListener("input", ev => {
     const v = Number(t.value), out = t.parentElement.querySelector(".val");
     if (!out) return;
     if (t.dataset.act === "level" || t.dataset.act === "glevel") out.textContent = Math.round(v / 254 * 100) + "%";
-    if (t.dataset.act === "ct" || t.dataset.act === "gct") out.textContent = Math.round(1e6 / v) + " K";
+    if (t.dataset.act === "ct" || t.dataset.act === "gct") {
+      out.textContent = v + " K"; t.classList.remove("idle"); t.style.setProperty("--thumb", rgbCss(kelvinRgb(v)));
+      const btn = document.querySelector(t.dataset.g ? `.colorbtn[data-g="${t.dataset.g}"]` : `.colorbtn[data-n="${t.dataset.n}"][data-ep="${t.dataset.ep}"]`);
+      if (btn) btn.style.background = rgbCss(kelvinRgb(v));
+    }
     if (t.dataset.act === "cover" || t.dataset.act === "fanpct" || t.dataset.act === "gcoverpos") out.textContent = v + "%";
   }
 });
@@ -2046,8 +2085,7 @@ document.addEventListener("change", async ev => {
   const v = Number(t.value);
   dragging = false;
   if (a === "level") await invoke(k, ep, 8, "MoveToLevelWithOnOff", { level: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 });
-  if (a === "ct") await invoke(k, ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 });
-  if (a === "hue") await invoke(k, ep, 768, "MoveToHueAndSaturation", { hue: v, saturation: 254, transitionTime: 0, optionsMask: 0, optionsOverride: 0 });
+  if (a === "ct") await applyColor(k, ep, { ct: Math.round(1e6 / v) });
   if (a === "cover") await invoke(k, ep, 258, "GoToLiftPercentage", { liftPercent100thsValue: (100 - v) * 100 });
   if (a === "fanpct") await writeAttr(k, `${ep}/514/2`, v);
   if (a === "write") { t.blur(); await writeAttr(k, t.dataset.path, v); }
@@ -2093,7 +2131,7 @@ document.addEventListener("change", async ev => {
   if (a === "gcollapse") { const g = groupById(t.dataset.g); if (g) { g.collapse = t.checked; savePrefs(); render(); } return; }
   if (a === "gcoverpos") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => invoke(m.k, m.ep, 258, "GoToLiftPercentage", { liftPercent100thsValue: (100 - v) * 100 }), "covers"); }
   if (a === "glevel") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 8) && invoke(m.k, m.ep, 8, "MoveToLevelWithOnOff", { level: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 })); }
-  if (a === "gct") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 768) && invoke(m.k, m.ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 })); }
+  if (a === "gct") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 768) && colorCaps(m.n, m.ep).ct && applyColor(m.k, m.ep, { ct: Math.round(1e6 / v) }), "lights"); }
   if (a === "roomname") { const r = prefs.rooms.find(x => x.id === t.dataset.r); if (r && t.value.trim()) { r.name = t.value.trim(); savePrefs(); render(); } return; }
   if (a === "roomname2") { const r = prefs.rooms.find(x => x.id === t.dataset.r); if (r && t.value.trim()) { r.name = t.value.trim(); savePrefs(); render(); } return; }
   scheduleRender();
@@ -2140,6 +2178,7 @@ function openModal(html) {
   if (!NAV.modal) { NAV.modal = true; layerOpened(); }
 }
 function closeModal() {
+  S.picker = null; PK.drag = null;
   const m = document.getElementById("modal"); m.classList.remove("open"); m.innerHTML = ""; if (!S.queue.some(q => q.status === "running")) S.queue = [];
   if (NAV.modal) { NAV.modal = false; layerClosed(); }
 }
@@ -2249,7 +2288,10 @@ function groupState(g) {
   const lights = live.filter(m => !has(m.n, m.ep, 258) && has(m.n, m.ep, 6));
   const ons = lights.filter(m => A(m.n, m.ep, 6, 0) === true);
   const lv = ons.map(m => A(m.n, m.ep, 8, 0)).filter(v => typeof v === "number");
-  const cts = lights.filter(m => has(m.n, m.ep, 768) && typeof A(m.n, m.ep, 768, 7) === "number");
+  const ctCap = lights.filter(m => has(m.n, m.ep, 768) && colorCaps(m.n, m.ep).ct);
+  const cts = ctCap.filter(m => lightColor(m.n, m.ep)?.ct != null);        // lights showing white right now
+  const ctAvg = cts.length ? Math.round(cts.reduce((x, m) => x + lightColor(m.n, m.ep).ct, 0) / cts.length) : null;
+  const colorOf = ons.filter(m => has(m.n, m.ep, 768)).map(m => lightColor(m.n, m.ep)).filter(Boolean);
   // per-member state text + "odd one out" detection
   for (const m of live) {
     if (has(m.n, m.ep, 258)) { m.closed = coverClosed(m.n, m.ep); m.text = coverText(m.closed); m.sig = m.closed == null ? "?" : m.closed <= 1 ? "open" : m.closed >= 99 ? "closed" : "mid:" + Math.round(m.closed / 5); }
@@ -2267,10 +2309,11 @@ function groupState(g) {
     members, live, covers, lights, isCover: covers.length > 0 && covers.length >= lights.length, mixed,
     on: ons.length > 0, onCount: ons.length,
     level: lv.length ? Math.round(lv.reduce((x, y) => x + y, 0) / lv.length) : null,
-    hasLevel: lights.some(m => has(m.n, m.ep, 8)), hasCt: cts.length > 0,
-    ct: cts.length ? Math.round(cts.reduce((x, m) => x + A(m.n, m.ep, 768, 7), 0) / cts.length) : null,
-    ctMin: Math.max(153, ...cts.map(m => A(m.n, m.ep, 768, 16395) || 153)),
-    ctMax: Math.min(500, ...cts.map(m => A(m.n, m.ep, 768, 16396) || 500)),
+    hasLevel: lights.some(m => has(m.n, m.ep, 8)), hasCt: ctCap.length > 0,
+    ct: ctAvg,
+    ctMin: Math.max(153, ...ctCap.map(m => ctRange(m.n, m.ep)[0])),
+    ctMax: Math.min(500, ...ctCap.map(m => ctRange(m.n, m.ep)[1])),
+    hasColor: lights.some(m => has(m.n, m.ep, 768) && (colorCaps(m.n, m.ep).hs || colorCaps(m.n, m.ep).xy)), colors: colorOf,
     closed: closedVals.length ? Math.round(closedVals.reduce((x, y) => x + y, 0) / closedVals.length) : null,
     offline: live.filter(m => m.n.available === false).length + (members.length - live.length),
     cat: live.length ? categoryFor(live[0].n, live[0].ep) : "light",
@@ -2308,7 +2351,10 @@ function groupCardHtml(g) {
     lines.push(`<div class="stline"><span class="lbl">State</span><span class="val" style="color:var(--warn)">${st.onCount} of ${st.lights.length} on</span></div>`);
   }
   if (!st.isCover && st.on && st.level != null) lines.push(`<div class="stline"><span class="lbl">Level</span><span class="val">${Math.round(st.level / 254 * 100)} %</span></div>`);
-  if (!st.isCover && st.on && st.ct) lines.push(`<div class="stline"><span class="lbl">Color temp</span><span class="val">${Math.round(1e6 / st.ct)} K</span></div>`);
+  if (!st.isCover && st.on && st.hasColor && st.colors.length) {
+    const one = st.colors.every(c => sameColor(c, st.colors[0]));
+    lines.push(`<div class="stline"><span class="lbl">Color</span><span class="val"><span class="swatch" style="background:${swatchBg(st.colors)}"></span>${one ? esc(colorName(st.colors[0])) : "Mixed"}</span></div>`);
+  } else if (!st.isCover && st.on && st.ct) lines.push(`<div class="stline"><span class="lbl">Color temp</span><span class="val">${kelvin(st.ct)} K</span></div>`);
   const tags = [...(st.offline ? [`<span class="tag bad" data-nt="goffline" data-nk="${esc(g.id)}"><span class="sdot" style="background:var(--bad)"></span>${st.offline} offline</span>`] : []),
                 `<span class="tag info">Group · ${st.members.length}</span>`];
   const low = st.live.map(m => powerInfo(m.n)).filter(p => p && p.battery && ["warn", "bad"].includes(batteryClass(p)));
@@ -2336,7 +2382,9 @@ function groupDrawerHtml(g) {
   if (st.lights.length) {
     ctrls.push(`<div class="ctl"><span class="lbl">Power</span><button class="sw ${st.on ? "on" : ""} ${S.busy.has(`g:${id}/toggle`) ? "busy" : ""}" ${S.busy.has(`g:${id}/toggle`) ? "disabled aria-busy=\"true\"" : ""} data-act="gtoggle" data-g="${id}"></button><span class="spacer"></span><div class="seg"><button data-act="gon" data-g="${id}">All on</button><button data-act="goff" data-g="${id}">All off</button></div></div>`);
     if (st.hasLevel) ctrls.push(`<div class="ctl"><span class="lbl">Brightness</span><input class="grow" type="range" min="1" max="254" value="${st.level ?? 127}" data-act="glevel" data-g="${id}"><span class="val">${st.level != null ? Math.round(st.level / 254 * 100) + "%" : "—"}</span></div>`);
-    if (st.hasCt) ctrls.push(`<div class="ctl"><span class="lbl">Color temp</span><input class="grow ct" type="range" min="${st.ctMin}" max="${st.ctMax}" value="${st.ct}" data-act="gct" data-g="${id}" style="direction:rtl"><span class="val">${Math.round(1e6 / st.ct)} K</span></div>`);
+    if (st.hasCt) ctrls.push(`<div class="ctl"><span class="lbl">Color temp</span>${ctSliderHtml(`data-act="gct" data-g="${id}"`, st.ctMin, st.ctMax, st.ct)}</div>`);
+    if (st.hasColor) { const cols = groupColorLights(st).map(m => lightColor(m.n, m.ep)), one = cols.length && cols.every(c => sameColor(c, cols[0]));
+      ctrls.push(`<div class="ctl"><span class="lbl">Color</span><button class="colorbtn" data-act="gcolorpick" data-g="${id}" style="background:${swatchBg(cols)}" title="Choose colors" aria-label="Choose colors"></button><span class="small muted">${one ? esc(colorName(cols[0])) : cols.some(Boolean) ? "Mixed" : ""}</span></div>`); }
   }
   if (!ctrls.length) ctrls.push(`<div class="small muted">These devices have no shared controls.</div>`);
   const inGroup = new Set(g.members);
@@ -2395,6 +2443,176 @@ function numVal(v) {
   if (v && typeof v === "object") { const e = v["0"] ?? v.energy; if (e != null) return Number(e); }
   return null;
 }
+/* ---------- color ---------- */
+// A color is { h: 0–360, s: 0–1 } (hue and saturation at full brightness) or { ct: mireds } (white light).
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+const kelvin = m => Math.round(1e6 / m / 10) * 10;          // lights store mireds; show kelvin in steps of 10
+function kelvinRgb(k) {                                    // black-body color of white light
+  const t = k / 100; let r, g, b;
+  if (t <= 66) { r = 255; g = 99.4708025861 * Math.log(t) - 161.1195681661; b = t <= 19 ? 0 : 138.5177312231 * Math.log(t - 10) - 305.0447927307; }
+  else { r = 329.698727446 * Math.pow(t - 60, -0.1332047592); g = 288.1221695283 * Math.pow(t - 60, -0.0755148492); b = 255; }
+  return [r, g, b].map(v => Math.round(clamp(v, 0, 255)));
+}
+function hsvRgb(h, s) { const f = n => { const k = (n + h / 60) % 6; return 255 * (1 - s * Math.max(0, Math.min(k, 4 - k, 1))); }; return [f(5), f(3), f(1)].map(Math.round); }
+function rgbHs([r, g, b]) {
+  const mx = Math.max(r, g, b), mn = Math.min(r, g, b), d = mx - mn; let h = 0;
+  if (d) { h = mx === r ? ((g - b) / d) % 6 : mx === g ? (b - r) / d + 2 : (r - g) / d + 4; h *= 60; if (h < 0) h += 360; }
+  return { h, s: mx ? d / mx : 0 };
+}
+const gammaOut = v => v <= 0.0031308 ? 12.92 * v : 1.055 * Math.pow(v, 1 / 2.4) - 0.055, gammaIn = v => v > 0.04045 ? Math.pow((v + 0.055) / 1.055, 2.4) : v / 12.92;
+function xyRgb(x, y) {                                     // CIE 1931 xy (full brightness) → sRGB
+  const X = x / y, Z = (1 - x - y) / y;
+  let c = [X * 3.2406 - 1.5372 - Z * 0.4986, -X * 0.9689 + 1.8758 + Z * 0.0415, X * 0.0557 - 0.2040 + Z * 1.0570].map(v => Math.max(0, v));
+  const m = Math.max(...c) || 1; return c.map(v => Math.round(255 * clamp(gammaOut(v / m), 0, 1)));
+}
+function rgbXy(rgb) {
+  const [r, g, b] = rgb.map(v => gammaIn(v / 255));
+  const X = r * 0.4124 + g * 0.3576 + b * 0.1805, Y = r * 0.2126 + g * 0.7152 + b * 0.0722, Z = r * 0.0193 + g * 0.1192 + b * 0.9505, sum = X + Y + Z || 1;
+  return [X / sum, Y / sum];
+}
+const rgbCss = c => `rgb(${c.join(",")})`;
+const colorRgb = c => c.ct != null ? kelvinRgb(1e6 / c.ct) : hsvRgb(c.h, c.s);
+const colorCss = c => c ? rgbCss(colorRgb(c)) : "var(--line)";
+function colorName(c) {
+  if (!c) return "";
+  if (c.ct != null) return kelvin(c.ct) + " K";
+  if (c.s < 0.12) return "White";
+  return [[15, "Red"], [40, "Orange"], [68, "Yellow"], [155, "Green"], [195, "Cyan"], [255, "Blue"], [290, "Purple"], [335, "Pink"], [361, "Red"]].find(([d]) => c.h < d)[1];
+}
+const sameColor = (a, b) => !!a && !!b && (a.ct != null ? b.ct != null && Math.abs(a.ct - b.ct) < 8
+  : b.ct == null && Math.abs(((a.h - b.h + 540) % 360) - 180) < 6 && Math.abs(a.s - b.s) < 0.05);
+function colorCaps(n, ep) {
+  const fm = Number(A(n, ep, 768, 65532) || 0) | Number(A(n, ep, 768, 16394) || 0);
+  return { hs: !!(fm & 1), xy: !!(fm & 8), ct: !!(fm & 16) || A(n, ep, 768, 7) != null };
+}
+// Some lights report impossible values (a range of 0–65279 mireds, or 65279 as the temperature while showing
+// a color), so only 50–1000 mireds (20000–1000 K) count; otherwise 153–500 (6500–2000 K).
+const validMireds = v => typeof v === "number" && v >= 50 && v <= 1000;
+const ctRange = (n, ep) => { const mn = A(n, ep, 768, 16395), mx = A(n, ep, 768, 16396); return [validMireds(mn) ? mn : 153, validMireds(mx) && mx > (validMireds(mn) ? mn : 153) ? mx : 500]; };
+// The light's current color, read according to its color mode (0 hue/sat, 1 xy, 2 temperature, 3 enhanced hue).
+// The values of the other modes are stale (a light in color mode may report any temperature).
+function lightColor(n, ep) {
+  if (!has(n, ep, 768)) return null;
+  const mode = A(n, ep, 768, 8) ?? A(n, ep, 768, 16385), ct = A(n, ep, 768, 7), caps = colorCaps(n, ep);
+  const white = validMireds(ct) ? { ct } : null;
+  if (!caps.hs && !caps.xy) return white;
+  if (mode === 2 && white) return white;                    // (a light claiming white mode without a valid temperature shows a color)
+  if (mode === 1) { const x = A(n, ep, 768, 3), y = A(n, ep, 768, 4); if (typeof x === "number" && typeof y === "number" && y > 0) return rgbHs(xyRgb(x / 65535, y / 65535)); }
+  const eh = A(n, ep, 768, 16384), h = A(n, ep, 768, 0), s = A(n, ep, 768, 1);
+  if (mode === 3 && typeof eh === "number") return { h: eh / 65535 * 360, s: (s ?? 254) / 254 };
+  if (typeof h === "number") return { h: h / 254 * 360, s: (s ?? 254) / 254 };
+  return white;
+}
+// Sends a color to a light, switching it on first if needed. White goes as a temperature (if the light can),
+// colors as hue/saturation, or as xy for lights without hue/saturation.
+async function applyColor(k, ep, c) {
+  const n = S.nodes.get(k); if (!n || !has(n, ep, 768) || n.available === false) return false;
+  const caps = colorCaps(n, ep), opt = { transitionTime: 0, optionsMask: 0, optionsOverride: 0 };
+  if (A(n, ep, 6, 0) === false && !(await invoke(k, ep, 6, "On"))) return false;
+  if (c.ct != null && caps.ct) { const [mn, mx] = ctRange(n, ep); return invoke(k, ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: Math.round(clamp(c.ct, mn, mx)), ...opt }); }
+  const hs = c.ct != null ? rgbHs(kelvinRgb(1e6 / c.ct)) : c;
+  if (caps.hs) return invoke(k, ep, 768, "MoveToHueAndSaturation", { hue: Math.min(254, Math.round(hs.h / 360 * 254)), saturation: Math.round(hs.s * 254), ...opt });
+  if (caps.xy) { const [x, y] = rgbXy(hsvRgb(hs.h, hs.s)); return invoke(k, ep, 768, "MoveToColor", { colorX: Math.round(x * 65535), colorY: Math.round(y * 65535), ...opt }); }
+  return false;
+}
+// One color: a plain circle; several: a pie with one slice per color.
+function swatchBg(colors) {
+  const cs = colors.filter(Boolean).map(colorCss); if (!cs.length) return "var(--line)";
+  if (new Set(cs).size === 1) return cs[0];
+  const step = 360 / cs.length; return `conic-gradient(${cs.map((c, i) => `${c} ${i * step}deg ${(i + 1) * step}deg`).join(",")})`;
+}
+// Color temperature slider in kelvin, warm on the left; the track shows the colors, the knob the current one.
+// "idle": the light shows a color right now, so the slider has no value (moving it switches to white).
+function ctGradient(minK, maxK) { return `linear-gradient(90deg,${[0, .25, .5, .75, 1].map(f => `${rgbCss(kelvinRgb(minK + (maxK - minK) * f))} ${f * 100}%`).join(",")})`; }
+function ctSliderHtml(attrs, mn, mx, m) {
+  const minK = Math.ceil(1e6 / mx / 10) * 10, maxK = Math.floor(1e6 / mn / 10) * 10, active = typeof m === "number" && m > 0;
+  const K = active ? clamp(kelvin(m), minK, maxK) : Math.round((minK + maxK) / 20) * 10;
+  return `<input class="grow ctk ${active ? "" : "idle"}" type="range" min="${minK}" max="${maxK}" step="10" value="${K}" ${attrs} style="--ctgrad:${ctGradient(minK, maxK)};--thumb:${rgbCss(kelvinRgb(K))}"><span class="val">${active ? K + " K" : "—"}</span>`;
+}
+const groupColorLights = st => st.lights.filter(m => has(m.n, m.ep, 768) && (colorCaps(m.n, m.ep).hs || colorCaps(m.n, m.ep).xy));
+
+/* color picker (modal): wheel, whites, presets; for a group the lights to color can be picked */
+const PK = { drag: null, last: "" };
+function openColorPicker(target) { S.picker = { ...target, sel: null, edit: false, live: null }; PK.last = ""; renderPicker(); }
+function pickerTargets() {
+  const p = S.picker; if (!p) return [];
+  if (p.g) { const g = groupById(p.g); return g ? groupColorLights(groupState(g)).map(m => ({ k: m.k, ep: m.ep, key: m.key, n: m.n })) : []; }
+  const n = S.nodes.get(p.k); return n ? [{ k: p.k, ep: Number(p.ep), key: `${p.k}/${p.ep}`, n }] : [];
+}
+const pickerSel = () => pickerTargets().filter(t => !S.picker.sel || S.picker.sel.has(t.key));
+function pkDotStyle(c) {
+  if (!c || c.ct != null) return "display:none";
+  const a = c.h * Math.PI / 180; return `left:${50 + Math.cos(a) * c.s * 50}%;top:${50 + Math.sin(a) * c.s * 50}%;background:${colorCss(c)}`;
+}
+function renderPicker() {
+  const p = S.picker; if (!p) return;
+  const all = pickerTargets(); if (!all.length) { closeModal(); return; }
+  const g = p.g ? groupById(p.g) : null, sel = pickerSel();
+  const cur = p.live || (sel.length ? lightColor(sel[0].n, sel[0].ep) : null);
+  const curBg = p.live ? colorCss(p.live) : swatchBg(sel.map(t => lightColor(t.n, t.ep)));
+  const anyCt = sel.some(t => colorCaps(t.n, t.ep).ct);
+  const presets = (prefs.colorPresets || []).filter(pr => pr.all || (g && pr.group === g.id));
+  const html = `<div class="picker">
+    <div class="pk-head"><span class="pk-cur" style="background:${curBg}"></span><h2>${esc(g ? g.name : nodeName(all[0].n))}</h2></div>
+    ${g ? `<div class="pk-members">${all.map(t => `<button class="chip small ${!p.sel || p.sel.has(t.key) ? "act" : ""}" data-act="pkmem" data-key="${esc(t.key)}"><span class="swatch" style="background:${colorCss(lightColor(t.n, t.ep))}"></span>${esc(nodeName(t.n))}</button>`).join("")}</div>
+      <p class="small muted" style="margin:6px 0 0">Choose which lights to color. A color or white goes to the selected lights.</p>` : ""}
+    <div class="pk-wheel" data-wheel><div class="pk-dot" style="${pkDotStyle(cur)}"></div></div>
+    ${anyCt ? `<div class="pk-whites">${[2200, 2700, 3000, 4000, 5000, 6500].map(K => `<button class="pk-sw" data-act="pkwhite" data-k="${K}" title="White ${K} K" style="background:${rgbCss(kelvinRgb(K))}"></button>`).join("")}</div>` : ""}
+    <h3 class="pk-h3">Presets${presets.length ? `<button class="btn small" data-act="pkedit">${p.edit ? "Done" : "Edit"}</button>` : ""}</h3>
+    <div class="pk-presets">${presets.map(pr => `<span class="pk-pre"><button class="pk-sw" data-act="pkpreset" data-id="${esc(pr.id)}" title="${esc(pr.all ? colorName(pr.all) : Object.values(pr.map).map(colorName).join(" · "))}" style="background:${pr.all ? colorCss(pr.all) : swatchBg(Object.values(pr.map))}"></button>${p.edit ? `<button class="pk-del" data-act="pkdel" data-id="${esc(pr.id)}" aria-label="Delete preset">${icon("x")}</button>` : ""}</span>`).join("")}<button class="pk-sw pk-add" data-act="pksave" title="Save as a preset">${icon("plus")}</button></div>
+    <p class="small muted" style="text-align:center">${g ? "+ saves the current color of every light in the group: one color for all, or a different one per light." : "+ saves the light's current color."}</p>
+    <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="modalclose">Done</button></div>
+  </div>`;
+  if (html === PK.last && document.querySelector("#modal .picker")) return;
+  PK.last = html;
+  const box = document.querySelector("#modal.open .mbox");
+  if (box && box.querySelector(".picker")) box.innerHTML = html; else openModal(html);
+}
+function wheelColor(el, ev) {
+  const r = el.getBoundingClientRect(), x = ev.clientX - r.left - r.width / 2, y = ev.clientY - r.top - r.height / 2;
+  let h = Math.atan2(y, x) * 180 / Math.PI; if (h < 0) h += 360;
+  return { h, s: Math.min(1, Math.hypot(x, y) / (r.width / 2)) };
+}
+function pkLive(c) {
+  S.picker.live = c;
+  const dot = document.querySelector("#modal .pk-dot"), cur = document.querySelector("#modal .pk-cur");
+  if (dot) dot.setAttribute("style", pkDotStyle(c)); if (cur) cur.style.background = colorCss(c);
+}
+async function pkApply(c, map) {                     // map: preset with a color per light
+  const p = S.picker; if (!p) return;
+  p.live = map ? null : c; renderPicker();
+  const targets = map ? pickerTargets().filter(t => map[t.key]) : pickerSel();
+  await Promise.all(targets.map(t => applyColor(t.k, t.ep, map ? map[t.key] : c)));
+  setTimeout(() => { if (S.picker === p && !PK.drag) { p.live = null; renderPicker(); } }, 2500);
+}
+document.addEventListener("pointerdown", ev => {
+  const el = ev.target.closest && ev.target.closest("[data-wheel]"); if (!el || !S.picker) return;
+  ev.preventDefault(); el.setPointerCapture(ev.pointerId); PK.drag = el; pkLive(wheelColor(el, ev));
+});
+document.addEventListener("pointermove", ev => { if (PK.drag) pkLive(wheelColor(PK.drag, ev)); });
+document.addEventListener("pointerup", ev => { if (!PK.drag) return; const c = wheelColor(PK.drag, ev); PK.drag = null; pkApply(c); });
+function pkAction(a, t) {
+  const p = S.picker; if (!p) return;
+  if (a === "pkmem") {
+    const keys = pickerTargets().map(x => x.key), sel = new Set(p.sel || keys);
+    if (sel.has(t.dataset.key)) { if (sel.size > 1) sel.delete(t.dataset.key); } else sel.add(t.dataset.key);
+    p.sel = sel.size === keys.length ? null : sel; renderPicker();
+  }
+  if (a === "pkwhite") pkApply({ ct: Math.round(1e6 / Number(t.dataset.k)) });
+  if (a === "pkpreset") { const pr = (prefs.colorPresets || []).find(x => x.id === t.dataset.id); if (pr) pkApply(pr.all, pr.all ? null : pr.map); }
+  if (a === "pkedit") { p.edit = !p.edit; renderPicker(); }
+  if (a === "pkdel") { prefs.colorPresets = (prefs.colorPresets || []).filter(x => x.id !== t.dataset.id); if (!prefs.colorPresets.some(pr => pr.all || pr.group === p.g)) p.edit = false; savePrefs(); renderPicker(); }
+  if (a === "pksave") {
+    const cols = pickerTargets().map(x => [x.key, lightColor(x.n, x.ep)]).filter(([, c]) => c);
+    if (!cols.length) { toast("No color to save yet", true); return; }
+    const id = Math.random().toString(36).slice(2, 9);
+    const one = cols.every(([, c]) => sameColor(c, cols[0][1]));
+    const pr = one ? { id, all: cols[0][1] } : { id, group: p.g, map: Object.fromEntries(cols) };
+    prefs.colorPresets = [...(prefs.colorPresets || []), pr]; savePrefs(); renderPicker();
+    toast(one ? "Preset saved" : `Preset saved with ${cols.length} colors`);
+  }
+}
+
 function dashBtn(k, ep, label) {
   const key = `${k}/${ep}/${label}`, hidden = !!prefs.cardHide[key];
   return `<button class="histbtn ${hidden ? "" : "on"}" data-act="cardhide" data-key="${esc(key)}" title="${hidden ? "Hidden on the dashboard — click to show" : "Shown on the dashboard — click to hide"}">${icon(hidden ? "eyeoff" : "eye")}</button>`;
