@@ -2,6 +2,8 @@
 
 **See what your Matter devices are really doing.** Which battery dies next, which Thread link is weak, which sensor dropped offline three times last night. MatterEye is a local dashboard that answers this and records it over time, without a cloud and without moving your devices out of the app they are set up in.
 
+**[Try the live demo →](https://sp33dlink.github.io/mattereye/)** It runs entirely in your browser with simulated devices.
+
 ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png)
 
 Smart-home apps tell you whether a light is on. MatterEye joins your devices as an **additional Matter controller** (Matter calls this *multi-admin*), so everything keeps working in your existing app, and watches them from a computer on your home network. Everything it records stays on that computer.
@@ -50,7 +52,7 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 
 ### Try it first: demo mode
 
-No devices needed, nothing real is touched:
+The quickest way is the [live demo](https://sp33dlink.github.io/mattereye/) in your browser. To run the demo on your own computer (no devices needed, nothing real is touched):
 
 ```bash
 git clone https://github.com/sp33dlink/mattereye.git
@@ -166,7 +168,9 @@ npm test
 
 This runs [`test/smoke.mjs`](test/smoke.mjs): it starts the helper in demo mode on a test port, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`).
 
-To try a change next to a running MatterEye, use another port: `node matter-viewer-server.mjs --demo --port 5591`. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
+To try a change next to a running MatterEye, use another port: `node matter-viewer-server.mjs --demo --port 5591`.
+
+The [live demo](https://sp33dlink.github.io/mattereye/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 

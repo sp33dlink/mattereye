@@ -61,10 +61,7 @@ server.on("upgrade", (req, sock) => {
     }
   });
   sock.on("error", () => {});
-  const t = setInterval(() => {
-    m._emit(JSON.stringify({ event: "attribute_updated", data: [2, "2/144/8", Math.round(1150000 + Math.random() * 120000)] }));
-  }, 2000);
-  sock.on("close", () => { clearInterval(t); timers.forEach(clearTimeout); });
+  sock.on("close", () => { m.closed = true; timers.forEach(clearTimeout); });
 });
 const PORT = Number(process.env.PORT ?? 5590);
 const RECONNECT_MS = Number(process.env.DEMO_RECONNECT_MS || 0);
