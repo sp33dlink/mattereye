@@ -2045,9 +2045,9 @@ document.addEventListener("change", async ev => {
   if (!a) return;
   const v = Number(t.value);
   dragging = false;
-  if (a === "level") await invoke(k, ep, 8, "MoveToLevelWithOnOff", { level: v, transitionTime: 3, optionsMask: 0, optionsOverride: 0 });
-  if (a === "ct") await invoke(k, ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: v, transitionTime: 3, optionsMask: 0, optionsOverride: 0 });
-  if (a === "hue") await invoke(k, ep, 768, "MoveToHueAndSaturation", { hue: v, saturation: 254, transitionTime: 3, optionsMask: 0, optionsOverride: 0 });
+  if (a === "level") await invoke(k, ep, 8, "MoveToLevelWithOnOff", { level: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 });
+  if (a === "ct") await invoke(k, ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 });
+  if (a === "hue") await invoke(k, ep, 768, "MoveToHueAndSaturation", { hue: v, saturation: 254, transitionTime: 0, optionsMask: 0, optionsOverride: 0 });
   if (a === "cover") await invoke(k, ep, 258, "GoToLiftPercentage", { liftPercent100thsValue: (100 - v) * 100 });
   if (a === "fanpct") await writeAttr(k, `${ep}/514/2`, v);
   if (a === "write") { t.blur(); await writeAttr(k, t.dataset.path, v); }
@@ -2092,8 +2092,8 @@ document.addEventListener("change", async ev => {
   }
   if (a === "gcollapse") { const g = groupById(t.dataset.g); if (g) { g.collapse = t.checked; savePrefs(); render(); } return; }
   if (a === "gcoverpos") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => invoke(m.k, m.ep, 258, "GoToLiftPercentage", { liftPercent100thsValue: (100 - v) * 100 }), "covers"); }
-  if (a === "glevel") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 8) && invoke(m.k, m.ep, 8, "MoveToLevelWithOnOff", { level: v, transitionTime: 3, optionsMask: 0, optionsOverride: 0 })); }
-  if (a === "gct") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 768) && invoke(m.k, m.ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: v, transitionTime: 3, optionsMask: 0, optionsOverride: 0 })); }
+  if (a === "glevel") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 8) && invoke(m.k, m.ep, 8, "MoveToLevelWithOnOff", { level: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 })); }
+  if (a === "gct") { const g = groupById(t.dataset.g); if (g) await groupEach(g, m => has(m.n, m.ep, 768) && invoke(m.k, m.ep, 768, "MoveToColorTemperature", { colorTemperatureMireds: v, transitionTime: 0, optionsMask: 0, optionsOverride: 0 })); }
   if (a === "roomname") { const r = prefs.rooms.find(x => x.id === t.dataset.r); if (r && t.value.trim()) { r.name = t.value.trim(); savePrefs(); render(); } return; }
   if (a === "roomname2") { const r = prefs.rooms.find(x => x.id === t.dataset.r); if (r && t.value.trim()) { r.name = t.value.trim(); savePrefs(); render(); } return; }
   scheduleRender();
