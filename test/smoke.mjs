@@ -62,12 +62,13 @@ try {
       const page = await chrome.newPage();
       await page.viewport(1280, 900, { scale: 1 });
       await page.goto(base + "/");
-      await page.waitFor(`document.querySelectorAll(".card[data-n]").length >= ${DEMO_DEVICES}`).catch(() => {});
-      check("page shows every device", await page.eval(`document.querySelectorAll(".card[data-n]").length`) >= DEMO_DEVICES);
+      await page.waitFor(`(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (groupById(c.dataset.g.replace(/^g:/, ""))?.members.length || 0), 0)) >= ${DEMO_DEVICES}`).catch(() => {});
+      check("page shows every device", await page.eval(`(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (groupById(c.dataset.g.replace(/^g:/, ""))?.members.length || 0), 0))`) >= DEMO_DEVICES);
       await page.eval(`document.querySelector('.card[data-n="4"]').click()`);
       await page.waitFor(`document.querySelector("svg path") && document.body.innerText.includes("Temperature")`).catch(() => {});
       check("device panel opens with a chart", await page.eval(`!!document.querySelector(".drawer.open svg")`));
       check("header shows the Demo chip", await page.eval(`getComputedStyle(document.getElementById("demochip")).display !== "none"`));
+      check("group card shows the demo group's color", await page.eval(`!!document.querySelector('.card[data-g] .swatch')`));
       check("no errors in the browser console", page.errors.length === 0, page.errors.join(" | "));
     } finally { await chrome.close(); }
   }

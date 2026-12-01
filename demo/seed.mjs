@@ -8,7 +8,7 @@ CREATE TABLE IF NOT EXISTS events (ts INTEGER NOT NULL, node TEXT NOT NULL, kind
 const config = {
   rooms: [{ id: "r1", name: "Living room", icon: "sofa" }, { id: "r2", name: "Kitchen", icon: "kitchen" }, { id: "r3", name: "Bedroom", icon: "bed" }],
   nodeRoom: { "2": "r2", "4": "r1", "5": "r3", "7": "r1", "12": "r1", "13": "r2" },
-  groups: [], vis: {}, aliases: {}, groupBy: "room", cardHide: {},
+  groups: [{ id: "g1", name: "Ceiling light", room: "r1", members: ["9/1", "10/1", "11/1"] }], vis: {}, aliases: {}, groupBy: "room", cardHide: {},
   tracked: {
     "2/2/144/8": { label: "Coffee machine · Power" }, "4/1/1026/0": { label: "Eve Weather · Temperature" },
     "4/2/1029/0": { label: "Eve Weather · Humidity" }, "4/0/47/12": { label: "Eve Weather · Battery" }, "5/1/47/12": { label: "Bedroom blind · Battery" },
