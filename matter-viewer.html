@@ -3,8 +3,8 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Matter Viewer</title>
-<link rel="icon" href="data:,">
+<title>MatterEye</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z' fill='white' stroke='%232f6fed' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%232f6fed'/%3E%3Ccircle cx='12' cy='12' r='1.6' fill='white'/%3E%3C/svg%3E">
 <style>
 :root{
   --bg:#f5f6f8;--panel:#ffffff;--panel2:#f0f2f5;--text:#15171c;--muted:#6b7280;--line:#e2e5ea;
@@ -31,9 +31,17 @@ svg.i{width:18px;height:18px;fill:none;stroke:currentColor;stroke-width:1.8;stro
 /* header */
 header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);
   border-bottom:1px solid var(--line);display:flex;align-items:center;gap:14px;padding:10px 20px}
-.brand{font-weight:650;font-size:15px;display:flex;align-items:center;gap:8px}
-.brand .dot{width:9px;height:9px;border-radius:50%;background:var(--off)}
-.brand .dot.on{background:var(--ok)} .brand .dot.err{background:var(--bad)}
+.brand{font-weight:650;font-size:15px;display:flex;align-items:center;gap:7px;letter-spacing:-.01em}
+.brand b{font-weight:inherit;color:var(--accent)}
+/* logo: the iris shows the connection (green connected, red error, grey connecting: then the eye blinks) */
+.logo{width:24px;height:24px;flex:none}
+.logo .lid{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
+.logo .iris{fill:var(--off);transition:fill .3s} .logo.on .iris{fill:var(--ok)} .logo.err .iris{fill:var(--bad)}
+.logo .pupil{fill:var(--bg)}
+.logo .eye{transform-box:view-box;transform-origin:12px 12px}
+.logo:not(.on):not(.err) .eye{animation:blink 2.6s ease-in-out infinite}
+@keyframes blink{0%,86%,100%{transform:scaleY(1)}93%{transform:scaleY(.08)}}
+@media (prefers-reduced-motion:reduce){.logo .eye{animation:none!important}}
 .tabs{display:flex;gap:2px;background:var(--panel2);padding:3px;border-radius:9px}
 .tabs button{border:0;background:transparent;padding:6px 12px;border-radius:7px;color:var(--muted);font-weight:550}
 .tabs button.act{background:var(--panel);color:var(--text);box-shadow:var(--shadow)}
@@ -274,7 +282,7 @@ details.raw[open]>summary{color:var(--text)}
 </head>
 <body>
 <header>
-  <div class="brand"><span class="dot" id="cdot"></span>Matter Viewer</div>
+  <div class="brand"><svg class="logo" id="cdot" viewBox="0 0 24 24" role="img" aria-label="Connecting"><g class="eye"><path class="lid" d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle class="iris" cx="12" cy="12" r="4"/><circle class="pupil" cx="12" cy="12" r="1.6"/></g></svg><span>Matter<b>Eye</b></span></div>
   <div class="tabs" id="tabs">
     <button data-act="view" data-v="overview">Dashboard</button>
     <button data-act="view" data-v="thread">Thread</button>
@@ -298,7 +306,7 @@ details.raw[open]>summary{color:var(--text)}
 <script>
 "use strict";
 /* ============================================================
-   Matter Viewer — a local UI for the Open Home Foundation
+   MatterEye — a local UI for the Open Home Foundation
    Matter(.js) Server WebSocket API (default ws://localhost:5580/ws)
    ============================================================ */
 
@@ -1139,7 +1147,8 @@ function render() {
   if (S.drag) { S.renderAfterDrag = true; return; }
   // header
   const dot = document.getElementById("cdot");
-  dot.className = "dot " + (S.status === "online" ? "on" : S.status === "error" ? "err" : "");
+  dot.setAttribute("class", "logo " + (S.status === "online" ? "on" : S.status === "error" ? "err" : ""));
+  dot.setAttribute("aria-label", S.status === "online" ? "Connected" : S.status === "error" ? "Not connected" : "Connecting");
   const si = S.serverInfo;
   document.getElementById("cinfo").textContent = S.status === "online"
     ? `${S.nodes.size} nodes${si && si.sdk_version ? " · server " + si.sdk_version : ""}`
