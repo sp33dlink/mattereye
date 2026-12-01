@@ -11,6 +11,7 @@
   "scripts": {
     "start": "node matter-viewer-server.mjs --matter",
     "demo": "node matter-viewer-server.mjs --demo",
+    "demo:web": "node demo/preview-site.mjs",
     "test": "node test/smoke.mjs",
     "screenshots": "node test/screenshots.mjs docs/screenshots"
   }
