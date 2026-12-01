@@ -101,7 +101,8 @@ A page on 5591 therefore always talks to the demo devices.
   - When the Matter server can't be reached, the header says only "Not connected" (the error is its tooltip and is shown on the connection screen).
   - Status colors are only `--ok`, `--warn` and `--bad`. Link quality (Wi-Fi signal, Thread links) uses five steps: those three plus `--okwarn` and `--warnbad` in between (`SIG_VAR`, `THREAD_SCALE`, `WIFI_SCALE`).
   - Blinds hide their (useless) On/Off cluster.
-  - Any filter other than All lists devices flat (no rooms, no groups). "Low battery" and "Weak connection" sort worst first and show focused cards built from the same `batteryBodyHtml` / `linkBodyHtml` as the chip tooltips.
+  - Any filter other than All lists devices flat (no rooms, no groups). "Battery warnings" and "Weak connection" sort worst first and show focused cards built from the same `batteryBodyHtml` / `linkBodyHtml` as the chip tooltips.
+  - Battery warnings (`batteryWarnings`): runtime under 30 days (orange, red under 10: `runtimeClass`) and a new battery draining ≥ 1.5× faster than the previous one (`drainCompare`). They show next to the battery in its chip, colored in the tooltip and the panel, and put the device in the "Battery warnings" filter (`hasBatteryWarning`, which also includes a low level).
   - Lights don't show "State" on cards; the switch shows it.
   - UI texts stay ecosystem-neutral (no vendor names in instructions).
 

@@ -15,7 +15,7 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 - **Thread network map.** Routers, end devices, border routers and every link between them, colored by quality, with the weak links listed.
 - **History.** Record any value (temperature, power, position, battery, …) with one click. Only changes are stored, so a year of data stays small. Charts mark the periods a device was offline.
 - **Outage tracking.** When a device went offline, for how long, and how often it dropped in the last week.
-- **Focused filters.** *Offline*, *Low battery* (shortest time left first) and *Weak connection* (worst first) show just what matters for each problem.
+- **Focused filters.** *Offline*, *Battery warnings* (low, running out within a month, or draining much faster than the previous battery; shortest time left first) and *Weak connection* (worst first) show just what matters for each problem.
 - **Control.** Lights, plugs, blinds, thermostats and locks, plus groups. Switches only flip once the device has confirmed the command, with a timeout you can set globally or per device.
 - **Your layout.** Rooms, groups, names, icons and device types, sorted by drag and drop. All of it is stored by MatterEye only, nothing is written to the devices.
 - **On your phone.** Optional access from other devices on your home network, protected by a password.

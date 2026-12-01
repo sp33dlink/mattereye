@@ -709,6 +709,8 @@ function linkLevel(n) {
 }
 const isWeak = n => (linkLevel(n)?.lvl ?? 0) >= 3;            // Weak or Very weak
 const isLowBattery = n => { const p = powerInfo(n); return !!(p && p.battery && ["warn", "bad"].includes(batteryClass(p))); };
+// "Battery warnings" filter: a low level, or a warning about its runtime or drain (batteryWarnings)
+const hasBatteryWarning = n => { const p = powerInfo(n); return !!(p && p.battery) && (isLowBattery(n) || batteryWarnings(nkey(n.node_id), p).length > 0); };
 // Sort keys: lowest remaining battery time first; worst connection first.
 // A device without an estimate yet is ranked by its level: its remaining time is approximated with
 // the typical drain rate (median %/day of the devices that have an estimate, else 0.3 %/day).
@@ -883,16 +885,32 @@ function batterySvg(pct, fill) {
     ${touches ? `<text class="b-goo" x="${cx}" y="${cy}" font-size="${font}" filter="url(#batGoo)">${txt}</text>` : ""}
     <text class="${touches ? "b-num-in" : "b-num-out"}" x="${cx}" y="${cy}" font-size="${font}">${txt}</text></svg>`;
 }
-// The battery on cards and in the device header: just the battery; when it runs out within 30 days
-// the remaining time sits next to it in the same (tinted) chip.
+// The battery on cards and in the device header: just the battery; with a warning (runs out within 30 days,
+// drains much faster than the previous battery) the warning sits next to it in the same (tinted) chip.
 function batteryChipHtml(k, p) {
-  const e = batteryEst(k, p);
-  if (e && e.status === "ok" && e.remainingDays < 30)
-    return `<span class="tag ${runtimeClass(e)}" data-bk="${esc(p.k)}" data-bep="${p.ep}">${batteryHtml(p)}${esc(fmtRemaining(e.remainingDays))} left</span>`;
+  const w = batteryWarnings(k, p);
+  if (w.length)
+    return `<span class="tag ${w.some(x => x.cls === "bad") ? "bad" : "warn"}" data-bk="${esc(p.k)}" data-bep="${p.ep}">${batteryHtml(p)}${esc(w.map(x => x.text).join(" · "))}</span>`;
   return `<span class="tag batchip">${batteryHtml(p)}</span>`;
 }
 // warn/bad when the battery runs out within 30/10 days (chip tint and the panel's Runtime)
 const runtimeClass = e => e && e.status === "ok" && e.remainingDays < 30 ? (e.remainingDays < 10 ? "bad" : "warn") : "";
+// The new battery's own drain compared with the previous battery's. Shown from a 15 % difference;
+// 1.5× faster or more is a warning (a faulty battery, or the device keeps waking up).
+function drainCompare(e) {
+  if (!e || e.source !== "own" || !e.previous || !e.previous.perDay || !e.perDay) return null;
+  const ratio = e.perDay / e.previous.perDay;
+  if (Math.abs(ratio - 1) < 0.15) return null;
+  const txt = ratio >= 2 ? `${r1(ratio)}× faster` : ratio <= 0.5 ? `${r1(1 / ratio)}× slower` : `${Math.abs(Math.round((ratio - 1) * 100))} % ${ratio > 1 ? "faster" : "slower"}`;
+  return { ratio, txt, warn: ratio >= 1.5 };
+}
+// Everything worth a warning for this battery: [{ cls: "warn" | "bad", text }]
+function batteryWarnings(k, p) {
+  const e = batteryEst(k, p), out = [];
+  const rc = runtimeClass(e); if (rc) out.push({ cls: rc, text: `${fmtRemaining(e.remainingDays)} left` });
+  const dc = drainCompare(e); if (dc && dc.warn) out.push({ cls: "warn", text: `drains ${dc.txt}` });
+  return out;
+}
 function batteryHtml(p, withLabel = true) {
   if (!p || !p.battery) return "";
   const c = batteryClass(p);
@@ -1205,7 +1223,7 @@ function nodeSummary(n) {
 function filterNode(n) {
   const p = powerInfo(n), net = nodeNetwork(n);
   if (S.filter === "offline" && n.available !== false) return false;
-  if (S.filter === "battery" && !isLowBattery(n)) return false;
+  if (S.filter === "battery" && !hasBatteryWarning(n)) return false;
   if (S.filter === "weak" && !isWeak(n)) return false;
   if (S.filter === "thread" && !net.thread) return false;
   if (S.filter === "wifi" && !net.wifi) return false;
@@ -1252,7 +1270,7 @@ const itemOffline = it => it.kind === "group" ? groupState(it.g).offline > 0 : i
 function overviewHtml() {
   const all = [...S.nodes.values()];
   const offline = all.filter(n => n.available === false).length;
-  const lowBat = all.filter(isLowBattery).length, weak = all.filter(isWeak).length;
+  const lowBat = all.filter(hasBatteryWarning).length, weak = all.filter(isWeak).length;
   const thread = all.filter(n => nodeNetwork(n).thread).length;
   const wifi = all.filter(n => nodeNetwork(n).wifi).length;
   // A filter chip is only shown when it narrows the list: not with 0 devices, and (for the network type)
@@ -1288,7 +1306,7 @@ function overviewHtml() {
   return `<div class="summary">
       ${chip("all", "All", all.length)}
       ${chip("offline", "Offline", offline, offline ? "var(--bad)" : "var(--off)")}
-      ${chip("battery", "Low battery", lowBat, lowBat ? "var(--warn)" : "var(--off)")}
+      ${chip("battery", "Battery warnings", lowBat, lowBat ? "var(--warn)" : "var(--off)")}
       ${chip("weak", "Weak connection", weak, weak ? "var(--warnbad)" : "var(--off)")}
       ${chip("thread", "Thread", thread, null, true)}
       ${chip("wifi", "Wi-Fi", wifi, null, true)}
@@ -1328,7 +1346,7 @@ function cardHtml(n) {
   const grp = prefs.groups.find(g => g.members.some(m => m.startsWith(k + "/")));
   if (grp) tags.push(`<span class="tag" title="Member of group ${esc(grp.name)}">${icon("layers")}${esc(grp.name)}</span>`);
   const link = linkTagHtml(n, k, false); if (link) tags.push(link);
-  // Low battery / Weak connection: the card shows only that topic (what the chip's tooltip shows)
+  // Battery warnings / Weak connection / Offline: the card shows only that topic (what the chip's tooltip shows)
   const focus = S.filter === "battery" && p && p.battery ? "battery" : S.filter === "weak" ? "link" : S.filter === "offline" ? "offline" : null;
   if (focus) {
     const body = focus === "offline" ? offlineBodyHtml(k) : focus === "battery" ? batteryBodyHtml(k) : linkBodyHtml(k, net.thread ? "thread" : "wifi", S.linksAll.has(k), 'data-act="linksall"', false);
@@ -2563,14 +2581,14 @@ function runtimeHtml(k, p) {
   if (e.status === "steady") return `<span class="muted">No measurable drain ${esc(estBasis(e))}</span>`;
   const rc = runtimeClass(e);
   return `<b${rc ? ` style="color:var(--${rc})"` : ""}>${esc(fmtRemaining(e.remainingDays))}</b> <span class="muted">· empty around ${fmtDate(e.emptyAt)}</span>
-    <div class="small muted">${fmtRate(e.perDay)} · ${esc(estBasis(e))}</div>`;
+    <div class="small muted">${fmtRate(e.perDay)} · ${esc(estBasis(e))}</div>${(dc => dc && dc.warn ? `<div class="small" style="color:var(--warn)">Drains ${dc.txt} than the previous battery</div>` : "")(drainCompare(e))}`;
 }
 // hover panel with everything we know about a battery
 function batteryTipHtml(k, ep) {
   const n = S.nodes.get(k), p = n && powerInfo(n); if (!p || !p.battery) return "";
   return `<div class="bt-head"><span>${esc(nodeName(n))}</span></div>${batteryBodyHtml(k)}`;
 }
-// Battery details (tooltip and the "Low battery" cards).
+// Battery details (tooltip and the "Battery warnings" cards).
 function batteryBodyHtml(k) {
   const n = S.nodes.get(k); if (!n) return "";
   const p = powerInfo(n); if (!p || !p.battery) return "";
@@ -2584,13 +2602,13 @@ function batteryBodyHtml(k) {
   if (p.replaceNeeded) row("Replace", "Device asks for a new battery", "bad");
   const e = batteryEst(k, p);
   const est = [];
-  const erow = (l, v) => est.push(`<div class="k">${l}</div><div class="v">${v}</div>`);
+  const erow = (l, v, cls) => est.push(`<div class="k">${l}</div><div class="v" ${cls ? `style="color:var(--${cls})"` : ""}>${v}</div>`);
   if (!backend) est.push(`<div class="k"></div><div class="v muted">Runtime estimates need the companion server.</div>`);
   else if (!e || e.status === "none" || e.status === "collecting") {
     erow("Estimate", `<span class="muted">collecting data${e && e.spanDays ? ` (${e.spanDays < 2 ? Math.round(e.spanDays * 24) + " h" : Math.round(e.spanDays) + " days"}, ${e.drop > 0 ? "−" + r1(e.drop) + " %" : "no drop yet"})` : ""}</span>`);
   } else if (e.status === "steady") erow("Drain", `<span class="muted">none measurable ${esc(estBasis(e))}</span>`);
   else {
-    erow("Remaining", `<b>${esc(fmtRemaining(e.remainingDays))}</b>`);
+    erow("Remaining", `<b>${esc(fmtRemaining(e.remainingDays))}</b>`, runtimeClass(e));
     erow("Empty around", fmtDate(e.emptyAt));
     erow("Drain rate", `${fmtRate(e.perDay)} <span class="muted">(${r1(e.perDay)} %/day)</span>`);
     erow("Based on", e.source === "previous" ? "previous battery's drain" : `${Math.round(e.spanDays)} days of data`);
@@ -2600,11 +2618,8 @@ function batteryBodyHtml(k) {
     const pv = e.previous;
     erow("Previous battery", [pv.lifeDays ? `lasted ${esc(fmtRemaining(pv.lifeDays).replace("≈ ", "≈"))}` : "", pv.perDay ? fmtRate(pv.perDay) : ""].filter(Boolean).join(" · ") || "<span class='muted'>no data</span>");
   }
-  if (e && e.source === "own" && e.previous && e.previous.perDay) {
-    const ratio = e.perDay / e.previous.perDay;
-    const txt = ratio >= 2 ? `${r1(ratio)}× faster` : ratio <= 0.5 ? `${r1(1 / ratio)}× slower` : `${Math.abs(Math.round((ratio - 1) * 100))} % ${ratio > 1 ? "faster" : "slower"}`;
-    if (Math.abs(ratio - 1) >= 0.15) erow("Compared", `drains ${txt} than the previous one`);
-  }
+  const dc = drainCompare(e);
+  if (dc) erow("Compared", `drains ${dc.txt} than the previous one`, dc.warn ? "warn" : "");
   return `<div class="tipbody"><div class="kv">${rows.join("")}</div>${est.length ? `<div class="bt-sep"></div><div class="kv">${est.join("")}</div>` : ""}</div>`;
 }
 
