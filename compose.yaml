@@ -1,6 +1,8 @@
+# docker compose up -d   (Linux; see "Docker" in the README)
 services:
   mattereye:
-    build: .
+    image: ghcr.io/sp33dlink/mattereye:latest   # or a fixed release, e.g. :0.1.0
+    # build: .                                  # to build from a clone of the repository instead
     container_name: mattereye
     network_mode: host          # Matter needs mDNS and IPv6 on the home network
     restart: unless-stopped

@@ -84,33 +84,41 @@ You then see the devices that server already controls, and **Add devices** pairs
 
 ### Option 3: Docker (Linux)
 
-No Node.js needed. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts (including a Raspberry Pi). On macOS and Windows, use Node.js instead.
+No Node.js and no download of the source needed: every release is published as a ready-made image, [`ghcr.io/sp33dlink/mattereye`](https://github.com/sp33dlink/mattereye/pkgs/container/mattereye), for 64-bit PCs and ARM boards such as the Raspberry Pi. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts. On macOS and Windows, use Node.js instead.
+
+Try it first with the demo devices:
 
 ```bash
-git clone https://github.com/sp33dlink/mattereye.git
-cd mattereye
+docker run --rm --network host ghcr.io/sp33dlink/mattereye --demo
+```
+
+To run it for real, start it once with Docker:
+
+```bash
+docker run -d --name mattereye --network host --restart unless-stopped -v mattereye-data:/data ghcr.io/sp33dlink/mattereye
+```
+
+Or use Docker Compose with the [`compose.yaml`](compose.yaml) from this repository:
+
+```bash
+mkdir mattereye && cd mattereye && curl -fsSLO https://raw.githubusercontent.com/sp33dlink/mattereye/main/compose.yaml
+```
+
+```bash
 docker compose up -d
 ```
+
+Either way it starts its own Matter server and allows access from phones on your home network (`--matter --lan`). Then read the password for other devices from the log (it is shown only on the first start) and open `http://<this computer>:5581`:
 
 ```bash
 docker logs mattereye
 ```
 
-The log shows the password for other devices (only on the first start). Open `http://<this computer>:5581`.
-
-The controller identity and the database live in the `mattereye-data` volume. To use a Matter server you already run, change `command:` in [`compose.yaml`](compose.yaml). Without Compose:
-
-```bash
-docker build -t mattereye .
-```
-
-```bash
-docker run -d --name mattereye --network host --restart unless-stopped -v mattereye-data:/data mattereye
-```
-
-```bash
-docker run -d --name mattereye --network host --restart unless-stopped -v mattereye-data:/data mattereye --matter-ws ws://127.0.0.1:5580/ws --lan
-```
+- **Your data:** the controller identity and the database live in the `mattereye-data` volume. Back it up; see [Your data](#your-data).
+- **An existing Matter server:** add your own options after the image name, which replaces the default `--matter --lan`, e.g. `… ghcr.io/sp33dlink/mattereye --matter-ws ws://127.0.0.1:5580/ws --lan`. With Compose, change `command:`.
+- **Updating:** `docker compose pull && docker compose up -d`, or `docker pull ghcr.io/sp33dlink/mattereye` and recreate the container. The volume keeps your data.
+- **A fixed version:** use a release tag such as `ghcr.io/sp33dlink/mattereye:0.1.0` instead of `latest`.
+- **Building it yourself:** in a clone of this repository, `docker build -t mattereye .`
 
 ### Adding devices
 
