@@ -24,7 +24,7 @@ export async function startStack({ port = 5691, lan = false, demoEnv = {} } = {}
     const helperOut = await run(["matter-viewer-server.mjs", "--demo", "--port", String(port), "--db", db,
       ...(lan ? ["--lan"] : [])], demoEnv, /ready →/);
     const password = helperOut().match(/shown only now\): (\S+)/)?.[1] || null;
-    return { url: `http://localhost:${port}`, port, password, stop, log: helperOut };
+    return { url: `http://localhost:${port}`, port, password, db, stop, log: helperOut };
   } catch (e) { stop(); throw e; }
 }
 

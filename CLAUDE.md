@@ -15,6 +15,7 @@ with another Matter app. So far only tested with Google Home as the ecosystem.
 | `matter-viewer-server.mjs` | The helper ("companion server"). It uses Node built-ins only (`node:sqlite`, global `WebSocket`, `node:http`) and has no npm dependencies. |
 | `demo/matter-demo.mjs` | Simulated Matter server with the demo devices (from `demo/devices.js`). Started by `--demo`. |
 | `demo/seed.mjs` | Fills a demo database with rooms, history, offline periods and battery changes. |
+| `demo/build-site.mjs`, `demo/web/backend.js` | Browser-only demo for GitHub Pages (`site/`, not committed): the page plus `devices.js` as the WebSocket and `backend.js` answering `api/*` from data recorded from `--demo` at build time (timestamps moved to the present on load). |
 | `test/harness.mjs`, `test/cdp.mjs` | Start the helper in demo mode on a test port; drive headless Chrome over the DevTools protocol (no npm packages). |
 | `test/smoke.mjs` | `npm test`: API, access rules and page check. Runs in CI. |
 | `test/screenshots.mjs` | `npm run screenshots`: README images in `docs/screenshots/`. |
@@ -53,6 +54,8 @@ node matter-viewer-server.mjs --demo --port 5591
 The demo server reads these environment variables (they pass through the helper):
 - Command handling: `DEMO_DELAY_MS=1500` (every answer arrives late) and/or `DEMO_SILENT=9` (node 9 never answers commands, pings or writes).
 - A freshly started Matter server: `DEMO_RECONNECT_MS=3000` (all nodes come back after 3 s) and optionally `DEMO_STAY_OFFLINE=7` (node 7 stays down). Pass `--offline-grace 8` to the helper to see the grace period end quickly.
+
+**Browser-only demo** (https://sp33dlink.github.io/mattereye/): `node demo/build-site.mjs` builds it into `site/`; `.github/workflows/demo.yml` deploys it on every `v*` tag or by hand. There `/api/status` reports `demo: "web"` (the Demo dialog and Settings adapt). If the page starts using a new `api/*` route or response field, add it to `demo/web/backend.js` too. The periodic demo updates live in `demo/devices.js` so both demos behave the same.
 
 When opened through the helper, the page uses the helper's Matter server (`/api/status` → `matterWs`).
 A page on 5591 therefore always talks to the demo devices.

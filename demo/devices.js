@@ -109,6 +109,11 @@
     close() { this.readyState = 3; this.onclose && this.onclose({}); }
   }
   window.WebSocket = DemoWS;
+  // the coffee machine's power reading changes every 2 s
+  setInterval(() => {
+    const ws = window.__demows; if (!ws || ws.readyState !== 1 || ws.closed) return;
+    ws._emit(ser({ event: "attribute_updated", data: [2, "2/144/8", Math.round(1150000 + Math.random() * 120000)] }));
+  }, 2000);
   // send a switch event + thread diagnostics shortly after start
   setTimeout(() => {
     const ws = window.__demows; if (!ws) return;

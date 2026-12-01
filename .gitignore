@@ -11,3 +11,6 @@ node_modules/
 
 # OS files
 .DS_Store
+
+# Built demo site (demo/build-site.mjs)
+site/

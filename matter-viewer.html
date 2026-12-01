@@ -1887,7 +1887,12 @@ document.addEventListener("click", async ev => {
       savePrefs(); closeModal(); render(); break;
     }
     case "histinfo": openHistInfo(); break;
-    case "demoinfo": openModal(`<h2>Demo mode</h2>
+    case "demoinfo": openModal(backend && backend.demo === "web" ? `<h2>Demo</h2>
+      <p class="small muted">This demo runs entirely in your browser with simulated devices, so try anything: switch, rename,
+      record values, add rooms. Nothing is sent anywhere, and a reload starts it fresh.</p>
+      <p class="small muted">To watch your own Matter devices, run MatterEye on a computer in your home network:
+      <a href="https://github.com/sp33dlink/mattereye#getting-started" target="_blank" rel="noopener">getting started on GitHub</a>.</p>
+      <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="modalclose">OK</button></div>` : `<h2>Demo mode</h2>
       <p class="small muted">These devices are simulated, so try anything: switch, rename, record values, add rooms. Changes go to a
       throwaway database that is deleted when the server stops. Your real devices and data are not touched.</p>
       <p class="small muted">To use your own devices, start without <span class="mono">--demo</span>:</p>
@@ -2124,7 +2129,7 @@ async function openSettings() {
   openModal(`<h2>Settings</h2>
     <p class="small muted">WebSocket address of the Matter server.</p>
     <div class="row"><input class="txt" id="wsurl2" style="flex:1" value="${esc(defaultWsUrl())}"></div>
-    <div class="row" style="margin-top:14px"><button class="btn" data-act="resetvis">Reset hidden/shown endpoints</button><button class="btn" data-act="openDash">Open developer dashboard</button></div>
+    <div class="row" style="margin-top:14px"><button class="btn" data-act="resetvis">Reset hidden/shown endpoints</button>${backend && backend.demo ? "" : `<button class="btn" data-act="openDash">Open developer dashboard</button>`}</div>
     <h3 style="margin:20px 0 6px;font-size:14px">Actions</h3>
     <div class="roomrow"><span style="flex:1">Wait for a device to confirm an action up to</span><input class="txt num" type="number" min="1" max="300" step="1" data-act="cmdtimeout" value="${Number(prefs.cmdTimeout) || 5}"><span class="muted small">s</span></div>
     <p class="small muted" style="margin:0">Switching, identify and other commands. Can be changed per device (device panel → Settings). Sleepy devices may need longer.</p>
