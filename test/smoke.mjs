@@ -1,4 +1,4 @@
-// End-to-end smoke test against the simulated Matter server: API, access rules and the page in headless Chrome.
+// End-to-end smoke test in demo mode (simulated Matter server): API, access rules and the page in headless Chrome.
 //   node test/smoke.mjs            (needs Chrome or Chromium for the browser part; set CHROME=… if not found,
 //                                   SKIP_BROWSER=1 to skip it)
 import net from "node:net";
@@ -8,15 +8,15 @@ import { launch, findChrome } from "./cdp.mjs";
 
 let failures = 0;
 const check = (name, ok, detail = "") => { console.log(`${ok ? "✓" : "✗"} ${name}${ok ? "" : "  " + detail}`); if (!ok) failures++; };
-const MOCK_DEVICES = 13;
+const DEMO_DEVICES = 13;
 
 const stack = await startStack({ lan: true });
 const base = stack.url;
 try {
   /* ---------- API ---------- */
   let status;
-  for (let i = 0; i < 50; i++) { status = await (await fetch(base + "/api/status")).json(); if (status.nodes === MOCK_DEVICES) break; await new Promise(r => setTimeout(r, 200)); }
-  check("status reports the simulated devices", status.ok && status.nodes === MOCK_DEVICES, JSON.stringify(status));
+  for (let i = 0; i < 50; i++) { status = await (await fetch(base + "/api/status")).json(); if (status.nodes === DEMO_DEVICES) break; await new Promise(r => setTimeout(r, 200)); }
+  check("status reports the demo devices", status.ok && status.demo === true && status.nodes === DEMO_DEVICES, JSON.stringify(status));
   const config = await (await fetch(base + "/api/config")).json();
   check("config holds the seeded rooms", config.rooms?.length === 3, JSON.stringify(config.rooms));
   const now = Date.now();
@@ -62,11 +62,12 @@ try {
       const page = await chrome.newPage();
       await page.viewport(1280, 900, { scale: 1 });
       await page.goto(base + "/");
-      await page.waitFor(`document.querySelectorAll(".card[data-n]").length >= ${MOCK_DEVICES}`).catch(() => {});
-      check("page shows every device", await page.eval(`document.querySelectorAll(".card[data-n]").length`) >= MOCK_DEVICES);
+      await page.waitFor(`document.querySelectorAll(".card[data-n]").length >= ${DEMO_DEVICES}`).catch(() => {});
+      check("page shows every device", await page.eval(`document.querySelectorAll(".card[data-n]").length`) >= DEMO_DEVICES);
       await page.eval(`document.querySelector('.card[data-n="4"]').click()`);
       await page.waitFor(`document.querySelector("svg path") && document.body.innerText.includes("Temperature")`).catch(() => {});
       check("device panel opens with a chart", await page.eval(`!!document.querySelector(".drawer.open svg")`));
+      check("header shows the Demo chip", await page.eval(`getComputedStyle(document.getElementById("demochip")).display !== "none"`));
       check("no errors in the browser console", page.errors.length === 0, page.errors.join(" | "));
     } finally { await chrome.close(); }
   }

@@ -1,4 +1,4 @@
-// Mock of the Matter server WebSocket API, injected before the page loads.
+// Simulated Matter devices behind a stand-in for the Matter server WebSocket API (used by demo/matter-demo.mjs).
 (() => {
   const hexToB64 = h => btoa(String.fromCharCode(...h.match(/../g).map(x => parseInt(x, 16))));
   const big = h => "BIG:" + BigInt("0x" + h).toString();
@@ -62,10 +62,10 @@
       attrs: { ...wired(0), "1/29/0": [{ "0": 514, "1": 1 }], "1/29/1": [6, 258], "1/6/0": false, "1/258/14": 0, "1/258/65532": 5 } }),
   ];
   const ser = o => JSON.stringify(o).replace(/"BIG:(\d+)"/g, "$1");
-  class MockWS {
+  class DemoWS {
     constructor(url) {
       this.url = url; this.readyState = 0;
-      window.__mockws = this;
+      window.__demows = this;
       setTimeout(() => {
         this.readyState = 1;
         this._emit(ser({ fabric_id: 1, compressed_fabric_id: 123, schema_version: 14, min_supported_schema_version: 1, sdk_version: "matter.js 0.16", wifi_credentials_set: false, thread_credentials_set: false, bluetooth_enabled: false }));
@@ -77,9 +77,9 @@
       const m = JSON.parse(raw);
       window.__sent = window.__sent || []; window.__sent.push(m);
       const a = m.args;
-      // test options (set by mock-matter.mjs from MOCK_DELAY_MS / MOCK_SILENT): slow answers, devices that never answer
-      if ((window.MOCK_SILENT || []).includes(a && a.node_id) && ["device_command", "ping_node", "write_attribute"].includes(m.command)) return;
-      const reply = result => setTimeout(() => this._emit(ser({ message_id: m.message_id, result })), m.command === "start_listening" ? 0 : window.MOCK_DELAY_MS || 0);
+      // test options (set by matter-demo.mjs from DEMO_DELAY_MS / DEMO_SILENT): slow answers, devices that never answer
+      if ((window.DEMO_SILENT || []).includes(a && a.node_id) && ["device_command", "ping_node", "write_attribute"].includes(m.command)) return;
+      const reply = result => setTimeout(() => this._emit(ser({ message_id: m.message_id, result })), m.command === "start_listening" ? 0 : window.DEMO_DELAY_MS || 0);
       switch (m.command) {
         case "start_listening": reply(nodes); break;
         case "read_attribute": {
@@ -108,10 +108,10 @@
     }
     close() { this.readyState = 3; this.onclose && this.onclose({}); }
   }
-  window.WebSocket = MockWS;
+  window.WebSocket = DemoWS;
   // send a switch event + thread diagnostics shortly after start
   setTimeout(() => {
-    const ws = window.__mockws; if (!ws) return;
+    const ws = window.__demows; if (!ws) return;
     ws._emit(ser({ event: "thread_diagnostics_updated", data: { extPanIdHex: "dead00beef00cafe", borderRouters: [{ extAddressHex: EXT.br, name: "Living Room Hub", vendorName: "Example", modelName: "Smart Speaker" }] } }));
   }, 600);
 })();

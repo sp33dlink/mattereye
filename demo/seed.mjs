@@ -1,4 +1,5 @@
-// Seed: config + change-only history + offline periods (for screenshots)
+// Demo database: rooms, change-only history, offline periods and battery changes for the demo devices.
+// Used by `matter-viewer-server.mjs --demo`, the tests and the screenshots: node demo/seed.mjs FILE
 import { DatabaseSync } from "node:sqlite";
 const db = new DatabaseSync(process.argv[2]);
 db.exec(`CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);

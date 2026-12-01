@@ -13,9 +13,9 @@ with another Matter app. So far only tested with Google Home as the ecosystem.
 |---|---|
 | `matter-viewer.html` | The whole UI: one self-contained file with vanilla JS and no build step. It talks to the Matter server over WebSocket and to the helper over `api/*`. |
 | `matter-viewer-server.mjs` | The helper ("companion server"). It uses Node built-ins only (`node:sqlite`, global `WebSocket`, `node:http`) and has no npm dependencies. |
-| `test/mock-matter.mjs` | Simulated Matter server with sample devices (from `test/mock.js`). |
-| `test/seed.mjs` | Seeds a test database with rooms, history, offline periods and battery changes. |
-| `test/harness.mjs`, `test/cdp.mjs` | Start mock + helper on test ports; drive headless Chrome over the DevTools protocol (no npm packages). |
+| `demo/matter-demo.mjs` | Simulated Matter server with the demo devices (from `demo/devices.js`). Started by `--demo`. |
+| `demo/seed.mjs` | Fills a demo database with rooms, history, offline periods and battery changes. |
+| `test/harness.mjs`, `test/cdp.mjs` | Start the helper in demo mode on a test port; drive headless Chrome over the DevTools protocol (no npm packages). |
 | `test/smoke.mjs` | `npm test`: API, access rules and page check. Runs in CI. |
 | `test/screenshots.mjs` | `npm run screenshots`: README images in `docs/screenshots/`. |
 | `Dockerfile`, `compose.yaml` | Container image (Linux, host networking). Data in `/data`. |
@@ -39,23 +39,23 @@ node matter-viewer-server.mjs --matter --lan   # starts matter-server too; viewe
   - Every request must be addressed to one of the computer's own names (guard against DNS rebinding). Non-GET requests and WebSockets need `Origin` = `Host`.
   - The page reaches the Matter server only through the helper's `/ws` proxy. The Matter server itself stays on 127.0.0.1.
 
-## Testing without touching real devices
+## Testing without touching real devices: demo mode
 
-`npm test` runs the smoke test (mock on 5690, helper on 5691, throwaway database). To click around by hand, use other ports and a throwaway database. This never uses the real `viewer-data.sqlite` or port 5580.
+`--demo` starts `demo/matter-demo.mjs` on a free port and uses a throwaway database in the temp folder, filled by `demo/seed.mjs` and deleted on exit (`VIEWER_DB` is ignored; `--db FILE` keeps one and fills it only if new). It can't be combined with `--matter` or `--matter-ws`. `/api/status` reports `demo: true` and the page shows a **Demo** chip in the header.
+
+`npm test` runs the smoke test (helper in demo mode on 5691). To click around next to the real helper, use another port. This never uses the real `viewer-data.sqlite` or port 5580.
 
 ```bash
-node test/seed.mjs /tmp/mv-test.sqlite
-PORT=5590 node test/mock-matter.mjs &
-node matter-viewer-server.mjs --matter-ws ws://localhost:5590/ws --port 5591 --db /tmp/mv-test.sqlite
+node matter-viewer-server.mjs --demo --port 5591
 # open http://localhost:5591
 ```
 
-To test command handling, start the mock with `MOCK_DELAY_MS=1500` (every answer arrives late) and/or `MOCK_SILENT=9` (node 9 never answers commands, pings or writes).
-
-To simulate a freshly started Matter server, start the mock with `MOCK_RECONNECT_MS=3000` (all nodes come back after 3 s) and optionally `MOCK_STAY_OFFLINE=7` (node 7 stays down). Pass `--offline-grace 8` to the helper to see the grace period end quickly.
+The demo server reads these environment variables (they pass through the helper):
+- Command handling: `DEMO_DELAY_MS=1500` (every answer arrives late) and/or `DEMO_SILENT=9` (node 9 never answers commands, pings or writes).
+- A freshly started Matter server: `DEMO_RECONNECT_MS=3000` (all nodes come back after 3 s) and optionally `DEMO_STAY_OFFLINE=7` (node 7 stays down). Pass `--offline-grace 8` to the helper to see the grace period end quickly.
 
 When opened through the helper, the page uses the helper's Matter server (`/api/status` → `matterWs`).
-A test page on 5591 therefore always talks to the mock.
+A page on 5591 therefore always talks to the demo devices.
 
 ## Architecture notes and rules
 
@@ -95,6 +95,7 @@ A test page on 5591 therefore always talks to the mock.
   - Clicking the device name in its panel opens `openDevice()`: name (`aliases`), type (`nodeType`, the "Group by Type" section) and icon (`nodeIcon`), stored only in the viewer's settings. The panel's Settings box holds room, group and the action timeout.
   - Don't re-render during a slider drag, a drag-and-drop or while a select has focus (there are guards).
   - The dark and light themes use CSS variables. Charts are hand-built SVG, single series, with no legend.
+  - When the Matter server can't be reached, the header says only "Not connected" (the error is its tooltip and is shown on the connection screen).
   - Status colors are only `--ok`, `--warn` and `--bad`. Link quality (Wi-Fi signal, Thread links) uses five steps: those three plus `--okwarn` and `--warnbad` in between (`SIG_VAR`, `THREAD_SCALE`, `WIFI_SCALE`).
   - Blinds hide their (useless) On/Off cluster.
   - Any filter other than All lists devices flat (no rooms, no groups). "Low battery" and "Weak connection" sort worst first and show focused cards built from the same `batteryBodyHtml` / `linkBodyHtml` as the chip tooltips.
@@ -104,7 +105,7 @@ A test page on 5591 therefore always talks to the mock.
 ## Git workflow
 
 - `main` always works. Every change goes on its own branch (`feature/…`, `fix/…`).
-- Run `npm test` and check the change against the mock (see above). Then merge into `main` with `git merge --no-ff` and delete the branch.
+- Run `npm test` and check the change in demo mode (see above). Then merge into `main` with `git merge --no-ff` and delete the branch.
 - After merging, restart the helper (`Ctrl+C`, then run the command again) and reload the page.
 - If the UI changed visibly, run `npm run screenshots` and commit the new images.
 - Commit messages: short imperative subject; body lists what changed for the user.
