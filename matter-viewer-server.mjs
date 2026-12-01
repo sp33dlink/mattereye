@@ -1,0 +1,555 @@
+#!/usr/bin/env node
+// Matter Viewer companion server
+// --------------------------------
+// Zero dependencies (Node 22.13+ / 24 / 26). Keep this file next to matter-viewer.html.
+//
+//   node matter-viewer-server.mjs            # viewer at http://localhost:5581
+//   node matter-viewer-server.mjs --matter   # also starts the Matter server for you
+//
+// What it does:
+//   * serves matter-viewer.html on http://127.0.0.1:5581 (this computer only; with --lan also on the home network)
+//   * passes the page's WebSocket through to the Matter server (/ws), which itself stays on this computer
+//   * stores rooms, groups, names and hidden endpoints in viewer-data.sqlite
+//   * records history for the values you switch on in the viewer (only when a value changes)
+//   * logs when devices go offline / come back online
+//   * records battery % of every battery device for runtime estimates (never pruned; after a confirmed
+//     battery change the old battery's history is replaced by a one-line summary of its drain rate)
+//
+// Options (flags or environment variables):
+//   --port 5581            PORT
+//   --matter-ws URL        MATTER_WS   (default ws://localhost:5580/ws)
+//   --matter               also start `npx matter-server` (the Open Home Foundation Matter server)
+//   --iface NAME           IFACE  network interface for matter-server (default: the one with the default route)
+//   --storage DIR          MATTER_STORAGE  matter-server's data = the controller identity (default: data/ next to this script)
+//   --keep-days 365        default history length (can be changed in the viewer's Settings)
+//   --db FILE              database file (default: viewer-data.sqlite next to this script)
+//   --lan                  also listen on the home network. Other devices log in with a password, which is
+//                          generated on the first --lan start and printed once (stored only as a hash)
+//   --reset-password       with --lan: generate a new password and log out all other devices
+//   --offline-grace 180    seconds to wait after connecting before logging devices that are still
+//                          unavailable as offline (the Matter server needs time to reconnect them)
+
+import http from "node:http";
+import net from "node:net";
+import os from "node:os";
+import crypto from "node:crypto";
+import fs from "node:fs";
+import path from "node:path";
+import { spawn, execFileSync } from "node:child_process";
+import { fileURLToPath } from "node:url";
+
+process.removeAllListeners("warning"); // silence the sqlite "experimental" note on older Node
+const { DatabaseSync } = await import("node:sqlite");
+
+const DIR = path.dirname(fileURLToPath(import.meta.url));
+const argv = process.argv.slice(2);
+const arg = (name, def) => { const i = argv.indexOf("--" + name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def; };
+const flag = name => argv.includes("--" + name);
+const PORT = Number(arg("port", process.env.PORT || 5581));
+const MATTER_WS = arg("matter-ws", process.env.MATTER_WS || "ws://localhost:5580/ws");
+const DEFAULT_KEEP_DAYS = Number(arg("keep-days", 365));
+const OFFLINE_GRACE_MS = Number(arg("offline-grace", 180)) * 1000;
+const LAN = flag("lan");
+const keepDays = () => { const d = Number(config?.keepDays); return d >= 1 ? d : DEFAULT_KEEP_DAYS; };
+const log = (...a) => console.log(new Date().toLocaleTimeString(), ...a);
+
+/* ---------- optional: start the Matter server ---------- */
+// The interface that carries the default route, i.e. the one the home network is on (null if unknown:
+// then matter-server picks one itself).
+function defaultIface() {
+  try {
+    if (process.platform === "linux") {
+      const rows = fs.readFileSync("/proc/net/route", "utf8").trim().split("\n").slice(1).map(l => l.trim().split(/\s+/));
+      return rows.find(r => r[1] === "00000000")?.[0] || null;
+    }
+    if (process.platform !== "win32") return execFileSync("route", ["-n", "get", "default"], { encoding: "utf8" }).match(/interface:\s*(\S+)/)?.[1] || null;
+  } catch {}
+  return null;
+}
+let matterProc = null;
+if (flag("matter")) {
+  const iface = arg("iface", process.env.IFACE || defaultIface());
+  const storage = path.resolve(DIR, arg("storage", process.env.MATTER_STORAGE || "data"));
+  log(`starting matter-server (interface ${iface || "chosen by matter-server"}, storage ${storage}) …`);
+  matterProc = spawn("npx", ["--yes", "matter-server", "--storage-path", storage, ...(iface ? ["--primary-interface", iface] : []), "--listen-address", "127.0.0.1"],
+    { cwd: DIR, stdio: ["ignore", "pipe", "pipe"], env: process.env });
+  const pipe = s => s.on("data", d => String(d).split("\n").filter(Boolean).forEach(l => console.log("  [matter] " + l)));
+  pipe(matterProc.stdout); pipe(matterProc.stderr);
+  matterProc.on("exit", c => { log("matter-server exited with code", c); matterProc = null; });
+}
+const shutdown = () => { if (matterProc) matterProc.kill("SIGINT"); setTimeout(() => process.exit(0), 300); };
+process.on("SIGINT", shutdown); process.on("SIGTERM", shutdown);
+
+/* ---------- database + migrations ---------- */
+// Every schema change is a new entry at the END of this list. Never edit or reorder old entries:
+// each database remembers how many steps it has run (PRAGMA user_version) and only runs the new ones.
+// Before migrating an existing database, a copy is saved as viewer-data.backup-v<N>.sqlite.
+const MIGRATIONS = [
+  // 1 — initial schema (CREATE … IF NOT EXISTS so databases from before versioning are adopted as-is)
+  db => db.exec(`
+    CREATE TABLE IF NOT EXISTS kv (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+    CREATE TABLE IF NOT EXISTS samples (series TEXT NOT NULL, ts INTEGER NOT NULL, v REAL NOT NULL);
+    CREATE INDEX IF NOT EXISTS samples_series_ts ON samples(series, ts);
+    CREATE TABLE IF NOT EXISTS events (ts INTEGER NOT NULL, node TEXT NOT NULL, kind TEXT NOT NULL, detail TEXT);
+    CREATE INDEX IF NOT EXISTS events_node_ts ON events(node, ts);
+  `),
+  // 2 — battery changes: what each old battery achieved, kept after its raw history is deleted
+  db => db.exec(`
+    CREATE TABLE IF NOT EXISTS battery_changes (
+      series TEXT NOT NULL, ts INTEGER NOT NULL,   -- when the new battery went in
+      per_day REAL,                                -- old battery's average drain (% per day), NULL if unknown
+      life_days REAL,                              -- old battery's full lifetime, if its start was seen
+      from_pct REAL, to_pct REAL                   -- old battery's level at start of history / at the change
+    );
+    CREATE INDEX IF NOT EXISTS battery_changes_series_ts ON battery_changes(series, ts);
+  `),
+  // 3 — example for the future:  db => db.exec(`ALTER TABLE events ADD COLUMN source TEXT`),
+];
+// Same idea for the settings JSON (rooms, groups, names …): bump config.schema with a step per change.
+const CONFIG_MIGRATIONS = [
+  // 1 — initial format; just stamps the version
+  cfg => cfg,
+];
+
+const DB_FILE = path.resolve(arg("db", process.env.VIEWER_DB || path.join(DIR, "viewer-data.sqlite")));
+const existed = fs.existsSync(DB_FILE);
+const db = new DatabaseSync(DB_FILE);
+db.exec("PRAGMA journal_mode = WAL");
+{
+  const current = db.prepare("PRAGMA user_version").get().user_version;
+  if (current > MIGRATIONS.length) {
+    console.error(`viewer-data.sqlite is from a newer version of this script (schema ${current}, this script knows ${MIGRATIONS.length}). Please update matter-viewer-server.mjs.`);
+    process.exit(1);
+  }
+  if (current < MIGRATIONS.length) {
+    if (existed && current > 0) {
+      db.exec("PRAGMA wal_checkpoint(TRUNCATE)");
+      const backup = DB_FILE.replace(/\.sqlite$/, "") + `.backup-v${current}.sqlite`;
+      fs.copyFileSync(DB_FILE, backup);
+      log(`backed up database to ${path.basename(backup)}`);
+    }
+    for (let v = current; v < MIGRATIONS.length; v++) {
+      db.exec("BEGIN");
+      try { MIGRATIONS[v](db); db.exec(`PRAGMA user_version = ${v + 1}`); db.exec("COMMIT"); }
+      catch (e) { db.exec("ROLLBACK"); console.error(`database migration ${v + 1} failed:`, e); process.exit(1); }
+      log(`database schema → v${v + 1}`);
+    }
+  }
+}
+const getKV = db.prepare("SELECT v FROM kv WHERE k = ?");
+const setKV = db.prepare("INSERT INTO kv (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v");
+const insSample = db.prepare("INSERT INTO samples (series, ts, v) VALUES (?, ?, ?)");
+const insEvent = db.prepare("INSERT INTO events (ts, node, kind, detail) VALUES (?, ?, ?, ?)");
+
+let config = {};
+try { config = JSON.parse(getKV.get("config")?.v || "{}"); } catch { config = {}; }
+function migrateConfig(cfg) {
+  if (!cfg || !Object.keys(cfg).length) return cfg;          // nothing saved yet
+  let v = Number(cfg.schema) || 0;
+  for (; v < CONFIG_MIGRATIONS.length; v++) cfg = CONFIG_MIGRATIONS[v](cfg) || cfg;
+  cfg.schema = CONFIG_MIGRATIONS.length;
+  return cfg;
+}
+{
+  const before = JSON.stringify(config);
+  config = migrateConfig(config);
+  if (JSON.stringify(config) !== before) setKV.run("config", JSON.stringify(config));
+}
+const tracked = () => Object.keys(config.tracked || {});
+
+/* ---------- bigint-safe JSON (Matter uses 64-bit numbers) ---------- */
+const BIG = "big:";
+function parseJSON(text) {
+  let out = "", last = 0, inStr = false; const n = text.length;
+  for (let i = 0; i < n; i++) {
+    const c = text.charCodeAt(i);
+    if (inStr) { if (c === 92) i++; else if (c === 34) inStr = false; continue; }
+    if (c === 34) { inStr = true; continue; }
+    if ((c >= 48 && c <= 57) || c === 45) {
+      let k = c === 45 ? i + 1 : i; const ds = k;
+      while (k < n && text.charCodeAt(k) >= 48 && text.charCodeAt(k) <= 57) k++;
+      const intLen = k - ds; let isFloat = false;
+      if (text[k] === ".") { isFloat = true; k++; while (k < n && text.charCodeAt(k) >= 48 && text.charCodeAt(k) <= 57) k++; }
+      if (text[k] === "e" || text[k] === "E") { isFloat = true; k++; if (text[k] === "+" || text[k] === "-") k++; while (k < n && text.charCodeAt(k) >= 48 && text.charCodeAt(k) <= 57) k++; }
+      if (!isFloat && intLen >= 16) {
+        const s = text.slice(i, k), b = BigInt(s);
+        if (b > BigInt(Number.MAX_SAFE_INTEGER) || b < BigInt(Number.MIN_SAFE_INTEGER)) { out += text.slice(last, i) + '"' + BIG + s + '"'; last = k; }
+      }
+      i = k - 1;
+    }
+  }
+  out += text.slice(last);
+  return JSON.parse(out, (k, v) => (typeof v === "string" && v.startsWith(BIG)) ? BigInt(v.slice(BIG.length)) : v);
+}
+
+/* ---------- recording ---------- */
+const nodes = new Map();          // nodeKey -> node object
+// Only changes are stored. The last stored value per series is loaded at start, so a restart
+// doesn't write a duplicate either; the viewer holds each value until the next change.
+const lastRec = new Map();        // series -> last stored value
+for (const r of db.prepare(`SELECT s.series AS series, s.v AS v FROM samples s
+    JOIN (SELECT series, max(ts) AS mt FROM samples GROUP BY series) m ON s.series = m.series AND s.ts = m.mt`).all()) lastRec.set(r.series, r.v);
+function numeric(v) {
+  if (typeof v === "number" && Number.isFinite(v)) return v;
+  if (typeof v === "bigint") return Number(v);
+  if (typeof v === "boolean") return v ? 1 : 0;
+  if (v && typeof v === "object" && !Array.isArray(v)) {            // e.g. EnergyMeasurementStruct -> energy (field 0)
+    const e = v["0"] ?? v.energy;
+    if (typeof e === "number" || typeof e === "bigint") return Number(e);
+  }
+  return null;
+}
+function record(series, raw) {
+  const v = numeric(raw); if (v === null) return;
+  if (lastRec.get(series) === v) return;
+  insSample.run(series, Date.now(), v);
+  lastRec.set(series, v);
+}
+function currentValue(series) {           // series = "node/ep/cluster/attr"
+  const [node, ...p] = series.split("/");
+  return nodes.get(node)?.attributes?.[p.join("/")];
+}
+const isBattery = s => /^\d+\/\d+\/47\/12$/.test(s);      // Power Source · BatPercentRemaining (half-percent units)
+function recordAllTracked() {
+  for (const s of tracked()) { const v = currentValue(s); if (v !== undefined) record(s, v); }
+  for (const [k, n] of nodes) for (const [p, v] of Object.entries(n.attributes || {})) if (isBattery(`${k}/${p}`) && v != null) record(`${k}/${p}`, v);
+}
+// housekeeping
+// Rolling window: anything older than keepDays is deleted (battery % excluded — runtime estimates use all of it).
+const prune = () => {
+  const cut = Date.now() - keepDays() * 864e5;
+  const a = db.prepare("DELETE FROM samples WHERE ts < ? AND series NOT LIKE '%/47/12'").run(cut).changes;
+  const b = db.prepare("DELETE FROM events WHERE ts < ?").run(cut).changes;
+  if (a || b) log(`pruned ${a} samples and ${b} log entries older than ${keepDays()} days`);
+};
+prune(); setInterval(prune, 6 * 3600 * 1000);
+
+/* ---------- connection to the Matter server ---------- */
+let ws = null, wsOk = false, msgId = 0, retry = 1000;
+function connectMatter() {
+  ws = new WebSocket(MATTER_WS);
+  ws.onopen = () => {
+    wsOk = true; retry = 1000; log("connected to", MATTER_WS);
+    ws.send(JSON.stringify({ message_id: "start-" + (++msgId), command: "start_listening", args: {} }));
+  };
+  ws.onmessage = ev => {
+    let m; try { m = parseJSON(String(ev.data)); } catch { return; }
+    if (typeof m.message_id === "string" && m.message_id.startsWith("start-") && Array.isArray(m.result)) {
+      for (const n of m.result) {
+        const k = String(n.node_id);
+        nodes.set(k, n);
+        // Compare with the last logged state, so outages that started while the helper was stopped are caught.
+        // A freshly started Matter server lists every node as unavailable until it has reconnected, so
+        // "offline" is only logged if the node is still unavailable after the grace period (see below).
+        if (n.available) availability(k, true);
+      }
+      log(`${nodes.size} nodes, recording ${tracked().length} values`);
+      scheduleOfflineCheck();
+      recordAllTracked();
+      return;
+    }
+    if (!m.event) return;
+    const d = m.data;
+    if (m.event === "attribute_updated") {
+      const [id, p, val] = d; const k = String(id); const n = nodes.get(k);
+      if (n) n.attributes[p] = val;
+      const s = `${k}/${p}`;
+      if ((config.tracked && config.tracked[s]) || isBattery(s)) record(s, val);
+    } else if (m.event === "node_added" || m.event === "node_updated") {
+      const k = String(d.node_id), old = nodes.get(k);
+      if (old && old.available !== d.available) availability(k, d.available);
+      if (!old) insEvent.run(Date.now(), k, "added", null);
+      nodes.set(k, d);
+    } else if (m.event === "node_removed") {
+      insEvent.run(Date.now(), String(d), "removed", null); nodes.delete(String(d));
+    }
+  };
+  ws.onclose = () => {
+    if (wsOk) log("lost connection to the Matter server, retrying …");
+    wsOk = false;
+    setTimeout(connectMatter, retry); retry = Math.min(retry * 2, 15000);
+  };
+  ws.onerror = () => {};
+}
+const lastAvail = { get: k => db.prepare("SELECT kind FROM events WHERE node = ? AND kind IN ('online','offline') ORDER BY ts DESC LIMIT 1").get(k) };
+// Logs a change of availability; does nothing if the last logged state is already the same
+// (a node that was never logged counts as online). ts lets the grace check date an outage back.
+function availability(k, available, ts = Date.now()) {
+  const kind = available ? "online" : "offline";
+  if ((lastAvail.get(k)?.kind ?? "online") === kind) return;
+  insEvent.run(ts, k, kind, null);
+  const n = nodes.get(k);
+  log(`node ${k} (${n?.attributes?.["0/40/3"] ?? "?"}) is now ${available ? "online" : "OFFLINE"}`);
+}
+// After (re)connecting, nodes that are still unavailable once the grace period is over are logged as
+// offline from the moment of connecting. Nodes that come back in time leave no trace in the log.
+let offlineCheck = null;
+function scheduleOfflineCheck() {
+  const since = Date.now();
+  clearTimeout(offlineCheck);
+  offlineCheck = setTimeout(() => {
+    if (!wsOk) return;                             // disconnected meanwhile; the next connect schedules a new check
+    for (const [k, n] of nodes) if (n.available === false) availability(k, false, since);
+  }, OFFLINE_GRACE_MS);
+}
+setTimeout(connectMatter, matterProc ? 4000 : 0);
+
+/* ---------- battery runtime estimate ---------- */
+// A battery change (or recharge) is a jump up of ≥ 10 %. Once it has held for 24 h, the old battery's
+// average drain rate (and its lifetime, if we saw it start) is saved in battery_changes and its raw
+// history is deleted. The new battery is estimated from that saved rate until it has a reliable rate
+// of its own (≥ 7 days and a ≥ 2 % drop).
+const JUMP = 20;                                   // 10 % in half-percent units
+const GOOD_OWN_DAYS = 7, MIN_DROP = 2;
+function fitRate(seg) {                            // seg: [[ts, pct], …] → % lost per day (least squares)
+  const t0 = seg[0][0];
+  const xs = seg.map(p => (p[0] - t0) / 864e5), ys = seg.map(p => p[1]);
+  const mx = xs.reduce((a, b) => a + b) / xs.length, my = ys.reduce((a, b) => a + b) / ys.length;
+  let num = 0, den = 0; for (let i = 0; i < xs.length; i++) { num += (xs[i] - mx) * (ys[i] - my); den += (xs[i] - mx) ** 2; }
+  return den ? -num / den : 0;
+}
+const lastChangeQ = () => db.prepare("SELECT * FROM battery_changes WHERE series = ? ORDER BY ts DESC LIMIT 1");
+function processBatteryChanges() {
+  const now = Date.now();
+  const series = db.prepare("SELECT DISTINCT series FROM samples WHERE series LIKE '%/47/12'").all().map(r => r.series);
+  for (const s of series) {
+    const rows = db.prepare("SELECT ts, v FROM samples WHERE series = ? ORDER BY ts").all(s);
+    // the most recent confirmed jump: held for 24 h (no reading fell back below old level + 10 %)
+    let idx = -1;
+    for (let i = 1; i < rows.length; i++) {
+      if (rows[i].v - rows[i - 1].v < JUMP || now - rows[i].ts < 864e5) continue;
+      const held = rows.slice(i).filter(r => r.ts - rows[i].ts < 864e5).every(r => r.v - rows[i - 1].v >= JUMP);
+      if (held) idx = i;
+    }
+    if (idx < 1) continue;
+    const old = rows.slice(0, idx).map(r => [r.ts, r.v / 2]);
+    old.push([rows[idx].ts, old[old.length - 1][1]]);            // old level held until the change
+    const spanDays = (old[old.length - 1][0] - old[0][0]) / 864e5, drop = old[0][1] - old[old.length - 1][1];
+    const rate = spanDays >= 3 && drop >= MIN_DROP ? fitRate(old) : null;
+    const prev = lastChangeQ().get(s);                           // did we see this old battery go in?
+    const lifeDays = prev ? (rows[idx].ts - prev.ts) / 864e5 : null;
+    db.exec("BEGIN");
+    try {
+      db.prepare("INSERT INTO battery_changes (series, ts, per_day, life_days, from_pct, to_pct) VALUES (?, ?, ?, ?, ?, ?)")
+        .run(s, rows[idx].ts, rate && rate > 0 ? rate : null, lifeDays, old[0][1], old[old.length - 1][1]);
+      db.prepare("DELETE FROM samples WHERE series = ? AND ts < ?").run(s, rows[idx].ts);
+      db.exec("COMMIT");
+      log(`battery change detected for ${s} (${new Date(rows[idx].ts).toLocaleString()}): old battery ${rate ? rate.toFixed(2) + " %/day" : "rate unknown"}${lifeDays ? ", lasted " + Math.round(lifeDays) + " days" : ""}`);
+    } catch (e) { db.exec("ROLLBACK"); console.error("battery change bookkeeping failed:", e); }
+  }
+}
+processBatteryChanges(); setInterval(processBatteryChanges, 3600 * 1000);
+
+function batteryEstimate(s, rows) {
+  if (!rows.length) return { status: "none" };
+  let start = 0;                                                 // an unconfirmed (< 24 h) change may still be in the rows
+  for (let i = 1; i < rows.length; i++) if (rows[i].v - rows[i - 1].v >= JUMP) start = i;
+  const prev = lastChangeQ().get(s);
+  const seg = rows.slice(start).map(r => [r.ts, r.v / 2]);
+  const now = Date.now(), pct = seg[seg.length - 1][1];
+  seg.push([now, pct]);
+  const since = seg[0][0], spanDays = (now - since) / 864e5, drop = seg[0][1] - pct;
+  const changedAt = start > 0 ? rows[start].ts : prev && prev.ts <= since + 60e3 ? prev.ts : null;
+  const base = { pct, since, spanDays: Math.round(spanDays * 10) / 10, drop, changedAt,
+                 previous: prev && changedAt === prev.ts ? { perDay: prev.per_day, lifeDays: prev.life_days } : null };
+  const own = spanDays >= 3 && drop >= MIN_DROP ? fitRate(seg) : null;
+  const est = (perDay, source) => ({ status: "ok", source, ...base, perDay, remainingDays: pct / perDay, emptyAt: now + pct / perDay * 864e5 });
+  if (own > 0.001 && spanDays >= GOOD_OWN_DAYS) return est(own, "own");                 // reliable own rate
+  if (base.previous && base.previous.perDay > 0) return est(base.previous.perDay, "previous");
+  if (own > 0.001) return est(own, "own");                                              // 3–7 days of own data
+  if (spanDays >= GOOD_OWN_DAYS && drop < MIN_DROP) return { status: "steady", ...base };
+  return { status: "collecting", ...base };
+}
+
+/* ---------- HTTP ---------- */
+const json = (res, code, obj) => { res.writeHead(code, { "content-type": "application/json", "cache-control": "no-store" }); res.end(JSON.stringify(obj)); };
+function readBody(req, limit = 2e6) {
+  return new Promise((resolve, reject) => {
+    let size = 0; const chunks = [];
+    req.on("data", c => { size += c.length; if (size > limit) { reject(new Error("too large")); req.destroy(); } else chunks.push(c); });
+    req.on("end", () => resolve(Buffer.concat(chunks).toString("utf8")));
+    req.on("error", reject);
+  });
+}
+/* ---------- access ---------- */
+// Requests from this computer need no password. With --lan the helper also listens on the home network; other
+// devices log in once with the password and then carry a session cookie. Every request must be addressed
+// to one of this computer's own names (blocks DNS-rebinding style access from websites), and state-changing
+// requests and WebSockets must come from the dashboard's own page (Origin = Host).
+const LOOPBACK = new Set(["127.0.0.1", "::1", "::ffff:127.0.0.1"]);
+const isLocal = req => LOOPBACK.has(req.socket.remoteAddress);
+// mDNS name (e.g. myhost.local). macOS keeps it separately from the host name; elsewhere it is <hostname>.local.
+const MDNS_NAME = (() => { try { return execFileSync("scutil", ["--get", "LocalHostName"], { encoding: "utf8" }).trim() + ".local"; } catch { return os.hostname().split(".")[0] + ".local"; } })();
+function ownHostNames() {                                  // checked per request: the Wi-Fi address can change
+  const names = new Set(["localhost", "127.0.0.1", "[::1]"]);
+  if (LAN) {
+    names.add(MDNS_NAME.toLowerCase()); names.add(os.hostname().toLowerCase());   // e.g. myhost.lan, the name the router gives
+    for (const list of Object.values(os.networkInterfaces())) for (const a of list || [])
+      if (!a.internal) names.add(a.family === "IPv6" ? `[${a.address.toLowerCase()}]` : a.address);
+  }
+  return names;
+}
+const hostOf = v => (v || "").toLowerCase().replace(/:\d+$/, "");
+const hostOk = req => ownHostNames().has(hostOf(req.headers.host));
+const originOk = req => {
+  const o = req.headers.origin; if (!o) return true;
+  try { return new URL(o).host.toLowerCase() === (req.headers.host || "").toLowerCase(); } catch { return false; }
+};
+// password (scrypt hash) and logged-in devices (sha256 of their session tokens), kept in the kv table
+const AUTH_KEY = "lan-auth";
+let auth = null; try { auth = JSON.parse(getKV.get(AUTH_KEY)?.v || "null"); } catch {}
+if (LAN && (!auth || flag("reset-password"))) {
+  const abc = "abcdefghjkmnpqrstuvwxyz23456789";
+  const pw = [0, 1, 2].map(() => Array.from(crypto.randomBytes(4), b => abc[b % abc.length]).join("")).join("-");
+  const salt = crypto.randomBytes(16).toString("hex");
+  auth = { salt, hash: crypto.scryptSync(pw, salt, 32).toString("hex"), sessions: [] };
+  setKV.run(AUTH_KEY, JSON.stringify(auth));
+  log(`password for other devices on the network (shown only now): ${pw}`);
+}
+const sha = v => crypto.createHash("sha256").update(v).digest("hex");
+const sessionOf = req => (req.headers.cookie || "").split(/;\s*/).map(c => c.split("=")).find(([k]) => k === "mv_session")?.[1] || "";
+const authed = req => isLocal(req) || (LAN && !!auth && auth.sessions.includes(sha(sessionOf(req))));
+const failed = new Map();                                  // ip -> times of failed logins (10 per 15 min allowed)
+const LOGIN_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Matter Viewer</title>
+<style>:root{--bg:#f5f6f8;--panel:#fff;--text:#15171c;--muted:#6b7280;--line:#e2e5ea;--accent:#2f6fed;--bad:#d64545}
+@media (prefers-color-scheme:dark){:root{--bg:#0e1014;--panel:#171a20;--text:#e7e9ee;--muted:#8a92a2;--line:#2a2f39;--accent:#5b8cff}}
+body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
+form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(340px,calc(100vw - 32px));box-sizing:border-box}
+h1{font-size:18px;margin:0 0 4px} p{color:var(--muted);font-size:13px;margin:0 0 14px}
+input,button{font:inherit;width:100%;box-sizing:border-box;border-radius:10px;padding:10px 12px}
+input{border:1px solid var(--line);background:var(--bg);color:var(--text)} button{margin-top:10px;border:0;background:var(--accent);color:#fff;font-weight:600}
+#err{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}</style></head><body>
+<form id="f"><h1>Matter Viewer</h1><p>Enter the password the companion server printed when it was started with --lan.</p>
+<input type="text" name="username" value="matter-viewer" autocomplete="username" hidden>
+<input id="pw" type="password" autocomplete="current-password" autofocus placeholder="Password"><button>Log in</button><div id="err"></div></form>
+<script>f.onsubmit = async e => { e.preventDefault();
+  const r = await fetch("api/login", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ password: pw.value }) });
+  if (r.ok) location.reload(); else err.textContent = (await r.json().catch(() => ({}))).error || "Login failed"; };</script></body></html>`;
+
+const server = http.createServer(async (req, res) => {
+  if (!hostOk(req)) { res.writeHead(403); return res.end("forbidden"); }
+  if (req.method !== "GET" && !originOk(req)) { res.writeHead(403); return res.end("forbidden"); }
+
+  const url = new URL(req.url, "http://localhost");
+  if (url.pathname === "/api/login" && req.method === "POST" && LAN && auth) {
+    const ip = req.socket.remoteAddress, now = Date.now();
+    const recent = (failed.get(ip) || []).filter(t => now - t < 15 * 60e3); failed.set(ip, recent);
+    if (recent.length >= 10) return json(res, 429, { error: "Too many attempts. Try again in 15 minutes." });
+    let pw = ""; try { pw = String(JSON.parse(await readBody(req, 1e4)).password || ""); } catch {}
+    if (!crypto.timingSafeEqual(crypto.scryptSync(pw, auth.salt, 32), Buffer.from(auth.hash, "hex"))) {
+      recent.push(now); log(`failed login from ${ip}`); return json(res, 401, { error: "Wrong password" });
+    }
+    const token = crypto.randomBytes(32).toString("hex");
+    auth.sessions = [...auth.sessions.slice(-19), sha(token)]; setKV.run(AUTH_KEY, JSON.stringify(auth));
+    log(`new login from ${ip}`);
+    res.writeHead(200, { "content-type": "application/json", "set-cookie": `mv_session=${token}; HttpOnly; SameSite=Strict; Path=/; Max-Age=31536000` });
+    return res.end('{"ok":true}');
+  }
+  if (!authed(req)) {
+    if (req.method === "GET" && url.pathname === "/") { res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" }); return res.end(LOGIN_HTML); }
+    return json(res, 401, { error: "login required" });
+  }
+  try {
+    if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/matter-viewer.html")) {
+      const html = fs.readFileSync(path.join(DIR, "matter-viewer.html"));
+      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
+      return res.end(html);
+    }
+    if (url.pathname === "/api/status") {
+      const count = db.prepare("SELECT count(*) AS c FROM samples").get().c;
+      return json(res, 200, { ok: true, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
+    }
+    if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
+    if (url.pathname === "/api/config" && req.method === "PUT") {
+      const next = JSON.parse(await readBody(req));
+      if (!next || typeof next !== "object" || Array.isArray(next)) return json(res, 400, { error: "bad config" });
+      const before = new Set(tracked());
+      next.schema = CONFIG_MIGRATIONS.length;
+      const shorter = keepDays() > (Number(next.keepDays) || DEFAULT_KEEP_DAYS);
+      config = next; setKV.run("config", JSON.stringify(config));
+      if (shorter) prune();
+      for (const s of tracked()) if (!before.has(s)) { lastRec.delete(s); const v = currentValue(s); if (v !== undefined) record(s, v); }
+      return json(res, 200, { ok: true });
+    }
+    if (url.pathname === "/api/history") {
+      const series = (url.searchParams.get("series") || "").split(",").filter(Boolean).slice(0, 50);
+      const to = Number(url.searchParams.get("to")) || Date.now();
+      const from = Number(url.searchParams.get("from")) || to - 864e5;
+      const points = Math.max(10, Math.min(2000, Number(url.searchParams.get("points")) || 300));
+      const bucket = Math.max(1, Math.floor((to - from) / points));
+      // One point per time slot: [first change in slot, value after the slot's last change, lowest, highest]
+      const q = db.prepare(`SELECT b, min(ts) AS t, min(v) AS lo, max(v) AS hi, last_v FROM (
+          SELECT CAST(ts / ? AS INTEGER) AS b, ts, v,
+                 last_value(v) OVER (PARTITION BY CAST(ts / ? AS INTEGER) ORDER BY ts ROWS BETWEEN UNBOUNDED PRECEDING AND UNBOUNDED FOLLOWING) AS last_v
+          FROM samples WHERE series = ? AND ts BETWEEN ? AND ?) GROUP BY b ORDER BY b`);
+      const before = db.prepare("SELECT ts, v FROM samples WHERE series = ? AND ts < ? ORDER BY ts DESC LIMIT 1");
+      const evIn = db.prepare("SELECT ts, kind FROM events WHERE node = ? AND kind IN ('online','offline') AND ts BETWEEN ? AND ? ORDER BY ts");
+      const evBefore = db.prepare("SELECT kind FROM events WHERE node = ? AND kind IN ('online','offline') AND ts < ? ORDER BY ts DESC LIMIT 1");
+      const offlineCache = new Map();
+      const offline = node => {                     // [[from, to], …] while the device was offline
+        if (offlineCache.has(node)) return offlineCache.get(node);
+        const out = []; let start = evBefore.get(node, from)?.kind === "offline" ? from : null;
+        for (const e of evIn.all(node, from, to)) {
+          if (e.kind === "offline" && start === null) start = e.ts;
+          else if (e.kind === "online" && start !== null) { out.push([start, e.ts]); start = null; }
+        }
+        if (start !== null) out.push([start, to]);
+        offlineCache.set(node, out); return out;
+      };
+      const out = {};
+      for (const s of series) {
+        const rows = q.all(bucket, bucket, s, from, to).map(r => [r.t, r.last_v, r.lo, r.hi]);
+        const prev = before.get(s, from);           // value carried into the window, so lines start at the left edge
+        out[s] = { prev: prev ? [prev.ts, prev.v] : null, points: rows, offline: offline(s.split("/")[0]) };
+      }
+      return json(res, 200, { from, to, bucket, series: out });
+    }
+    if (url.pathname === "/api/battery") {
+      const all = db.prepare("SELECT DISTINCT series FROM samples WHERE series LIKE '%/47/12'").all().map(r => r.series);
+      const rowsQ = db.prepare("SELECT ts, v FROM samples WHERE series = ? ORDER BY ts");
+      const out = {};
+      for (const s of all) out[s] = batteryEstimate(s, rowsQ.all(s));
+      return json(res, 200, out);
+    }
+    if (url.pathname === "/api/avail") {
+      // Per node: start of the current outage (since, null while online), drops in the last 7 days and
+      // in the whole log (drops), and when the log for the node starts (first).
+      const now = Date.now(), out = {};
+      for (const r of db.prepare("SELECT ts, node, kind FROM events WHERE kind IN ('online', 'offline', 'added') ORDER BY ts").all()) {
+        const o = out[r.node] ||= { first: r.ts, since: null, drops7: 0, drops: 0 };
+        if (r.kind === "offline") { o.drops++; if (now - r.ts < 7 * 864e5) o.drops7++; o.since = r.ts; }
+        else if (r.kind === "online") o.since = null;
+      }
+      return json(res, 200, out);
+    }
+    if (url.pathname === "/api/log") {
+      const node = url.searchParams.get("node");
+      const limit = Math.min(500, Number(url.searchParams.get("limit")) || 50);
+      const rows = node
+        ? db.prepare("SELECT ts, node, kind, detail FROM events WHERE node = ? ORDER BY ts DESC LIMIT ?").all(node, limit)
+        : db.prepare("SELECT ts, node, kind, detail FROM events ORDER BY ts DESC LIMIT ?").all(limit);
+      return json(res, 200, rows);
+    }
+    res.writeHead(404); res.end("not found");
+  } catch (e) {
+    json(res, 500, { error: String(e.message || e) });
+  }
+});
+// The page's WebSocket goes through here to the Matter server, so that one can stay on this computer.
+server.on("upgrade", (req, sock, head) => {
+  const url = new URL(req.url, "http://localhost");
+  if (url.pathname !== "/ws" || !hostOk(req) || !originOk(req) || !authed(req)) { sock.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
+  const target = new URL(MATTER_WS);
+  const up = net.connect(Number(target.port) || 80, target.hostname === "localhost" ? "127.0.0.1" : target.hostname, () => {
+    const headers = Object.entries(req.headers).filter(([k]) => !["host", "origin", "cookie"].includes(k)).map(([k, v]) => `${k}: ${v}`);
+    up.write([`GET ${target.pathname}${target.search} HTTP/1.1`, `host: ${target.host}`, ...headers].join("\r\n") + "\r\n\r\n");
+    if (head && head.length) up.write(head);
+    up.pipe(sock); sock.pipe(up);
+  });
+  const close = () => { up.destroy(); sock.destroy(); };
+  up.on("error", close); sock.on("error", close); up.on("close", close); sock.on("close", close);
+});
+server.listen(PORT, LAN ? "0.0.0.0" : "127.0.0.1", () => {
+  log(`Matter Viewer ready → http://localhost:${PORT}`);
+  if (LAN) log(`on your home network → http://${MDNS_NAME}:${PORT} (password required)`);
+});

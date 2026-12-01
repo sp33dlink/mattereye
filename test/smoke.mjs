@@ -1,0 +1,76 @@
+// End-to-end smoke test against the simulated Matter server: API, access rules and the page in headless Chrome.
+//   node test/smoke.mjs            (needs Chrome or Chromium for the browser part; set CHROME=… if not found,
+//                                   SKIP_BROWSER=1 to skip it)
+import net from "node:net";
+import http from "node:http";
+import { startStack, lanAddress } from "./harness.mjs";
+import { launch, findChrome } from "./cdp.mjs";
+
+let failures = 0;
+const check = (name, ok, detail = "") => { console.log(`${ok ? "✓" : "✗"} ${name}${ok ? "" : "  " + detail}`); if (!ok) failures++; };
+const MOCK_DEVICES = 13;
+
+const stack = await startStack({ lan: true });
+const base = stack.url;
+try {
+  /* ---------- API ---------- */
+  let status;
+  for (let i = 0; i < 50; i++) { status = await (await fetch(base + "/api/status")).json(); if (status.nodes === MOCK_DEVICES) break; await new Promise(r => setTimeout(r, 200)); }
+  check("status reports the simulated devices", status.ok && status.nodes === MOCK_DEVICES, JSON.stringify(status));
+  const config = await (await fetch(base + "/api/config")).json();
+  check("config holds the seeded rooms", config.rooms?.length === 3, JSON.stringify(config.rooms));
+  const now = Date.now();
+  const hist = await (await fetch(`${base}/api/history?series=4/1/1026/0,5/1/47/12&from=${now - 7 * 864e5}&to=${now}&points=200`)).json();
+  check("history returns change points", hist.series?.["4/1/1026/0"]?.points.length > 20, JSON.stringify(hist).slice(0, 200));
+  check("history returns offline periods", hist.series?.["5/1/47/12"]?.offline.length > 0, JSON.stringify(hist.series?.["5/1/47/12"]?.offline));
+  for (const p of ["/api/battery", "/api/avail", "/api/log?limit=5"]) check(`${p} answers`, (await fetch(base + p)).status === 200);
+  const foreignHost = await new Promise(r => http.get({ host: "127.0.0.1", port: stack.port, path: "/", headers: { host: "evil.example" } }, res => { res.resume(); r(res.statusCode); }).on("error", () => r(0)));
+  check("unknown host name is refused (DNS rebinding)", foreignHost === 403, String(foreignHost));
+
+  /* ---------- access from another device (--lan) ---------- */
+  const ip = lanAddress();
+  if (!ip) console.log("- no network address: skipping access checks");
+  else {
+    const lan = `http://${ip}:${stack.port}`;
+    const login = (pw, headers = {}) => fetch(lan + "/api/login", { method: "POST", headers: { "content-type": "application/json", ...headers }, body: JSON.stringify({ password: pw }) });
+    check("network access without login → 401", (await fetch(lan + "/api/status")).status === 401);
+    check("wrong password → 401", (await login("nope")).status === 401);
+    check("login from a foreign page → 403", (await login(stack.password, { origin: "http://evil.example" })).status === 403);
+    const ok = await login(stack.password);
+    const cookie = ok.headers.get("set-cookie") || "";
+    check("right password → 200 with an HttpOnly cookie", ok.status === 200 && /mv_session=/.test(cookie) && /HttpOnly/i.test(cookie), cookie);
+    const session = cookie.match(/mv_session=([^;]+)/)?.[1] || "";
+    check("logged in → 200", (await fetch(lan + "/api/status", { headers: { cookie: `mv_session=${session}` } })).status === 200);
+    const upgrade = (host, origin, sess) => new Promise(resolve => {
+      const s = net.connect(stack.port, host, () => s.write(["GET /ws HTTP/1.1", `Host: ${host}:${stack.port}`, "Upgrade: websocket", "Connection: Upgrade",
+        "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==", "Sec-WebSocket-Version: 13", origin && `Origin: ${origin}`, sess && `Cookie: mv_session=${sess}`]
+        .filter(Boolean).join("\r\n") + "\r\n\r\n"));
+      s.once("data", d => { resolve(Number(String(d).split(" ")[1])); s.destroy(); });
+      s.on("error", () => resolve(0)); setTimeout(() => { resolve(0); s.destroy(); }, 3000);
+    });
+    check("WebSocket, logged in → 101", (await upgrade(ip, lan, session)) === 101);
+    check("WebSocket, no login → 403", (await upgrade(ip, lan, "")) === 403);
+    check("WebSocket, foreign page → 403", (await upgrade(ip, "http://evil.example", session)) === 403);
+    check("WebSocket, this computer → 101", (await upgrade("127.0.0.1", `http://127.0.0.1:${stack.port}`, "")) === 101);
+  }
+
+  /* ---------- the page ---------- */
+  if (process.env.SKIP_BROWSER || !findChrome()) console.log("- Chrome not found: skipping the browser check");
+  else {
+    const chrome = await launch();
+    try {
+      const page = await chrome.newPage();
+      await page.viewport(1280, 900, { scale: 1 });
+      await page.goto(base + "/");
+      await page.waitFor(`document.querySelectorAll(".card[data-n]").length >= ${MOCK_DEVICES}`).catch(() => {});
+      check("page shows every device", await page.eval(`document.querySelectorAll(".card[data-n]").length`) >= MOCK_DEVICES);
+      await page.eval(`document.querySelector('.card[data-n="4"]').click()`);
+      await page.waitFor(`document.querySelector("svg path") && document.body.innerText.includes("Temperature")`).catch(() => {});
+      check("device panel opens with a chart", await page.eval(`!!document.querySelector(".drawer.open svg")`));
+      check("no errors in the browser console", page.errors.length === 0, page.errors.join(" | "));
+    } finally { await chrome.close(); }
+  }
+} catch (e) { check("smoke test ran", false, e.stack); }
+finally { stack.stop(); }
+console.log(failures ? `\n${failures} check(s) failed` : "\nall checks passed");
+process.exit(failures ? 1 : 0);

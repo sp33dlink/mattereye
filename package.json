@@ -1,0 +1,16 @@
+{
+  "name": "mattereye",
+  "version": "0.1.0",
+  "description": "Local dashboard for Matter and Thread devices: link quality, battery life, outage history and controls.",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node matter-viewer-server.mjs --matter",
+    "test": "node test/smoke.mjs",
+    "screenshots": "node test/screenshots.mjs docs/screenshots"
+  }
+}

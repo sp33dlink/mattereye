@@ -1,0 +1,13 @@
+# Matter controller identity (fabric keys) — never commit
+data/
+
+# npm
+node_modules/
+
+# Helper database, its WAL/SHM files and migration backups
+*.sqlite
+*.sqlite-shm
+*.sqlite-wal
+
+# OS files
+.DS_Store

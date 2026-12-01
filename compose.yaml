@@ -1,0 +1,15 @@
+services:
+  mattereye:
+    build: .
+    container_name: mattereye
+    network_mode: host          # Matter needs mDNS and IPv6 on the home network
+    restart: unless-stopped
+    volumes:
+      - mattereye-data:/data    # controller identity + database: back this up, never delete it
+    # Starts its own Matter server and allows access from phones on the home network.
+    # To use a Matter server that is already running instead:
+    #   command: ["--matter-ws", "ws://127.0.0.1:5580/ws", "--lan"]
+    command: ["--matter", "--lan"]
+
+volumes:
+  mattereye-data:

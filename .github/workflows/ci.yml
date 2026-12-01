@@ -1,0 +1,40 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Smoke test (Node ${{ matrix.node }})
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        node: ["22.13", "lts/*", "current"]
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Syntax check
+        run: for f in matter-viewer-server.mjs test/*.mjs; do node --check "$f"; done
+      - name: API, access rules and page (simulated devices, headless Chrome)
+        run: node test/smoke.mjs
+
+  docker:
+    name: Docker image builds
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - run: docker build -t mattereye:ci .
+      - name: Helper starts in the container
+        run: |
+          docker run -d --name mv --network host mattereye:ci --port 5599
+          for i in $(seq 1 20); do curl -fs http://127.0.0.1:5599/api/status && break; sleep 1; done
+          curl -fs http://127.0.0.1:5599/api/status
+          docker rm -f mv

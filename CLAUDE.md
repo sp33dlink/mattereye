@@ -1,0 +1,110 @@
+# MatterEye: local Matter viewer
+
+A local-only web dashboard for Matter (mostly Matter-over-Thread) devices. It runs next to the
+Open Home Foundation **Matter(.js) Server**. Nothing goes to the cloud.
+
+The devices stay in the ecosystem they were set up in; MatterEye joins as an additional Matter controller
+("multi-admin"). A device is added with a pairing code that the ecosystem app shows when the device is shared
+with another Matter app. So far only tested with Google Home as the ecosystem.
+
+## Files
+
+| File | What it is |
+|---|---|
+| `matter-viewer.html` | The whole UI: one self-contained file with vanilla JS and no build step. It talks to the Matter server over WebSocket and to the helper over `api/*`. |
+| `matter-viewer-server.mjs` | The helper ("companion server"). It uses Node built-ins only (`node:sqlite`, global `WebSocket`, `node:http`) and has no npm dependencies. |
+| `test/mock-matter.mjs` | Simulated Matter server with sample devices (from `test/mock.js`). |
+| `test/seed.mjs` | Seeds a test database with rooms, history, offline periods and battery changes. |
+| `test/harness.mjs`, `test/cdp.mjs` | Start mock + helper on test ports; drive headless Chrome over the DevTools protocol (no npm packages). |
+| `test/smoke.mjs` | `npm test`: API, access rules and page check. Runs in CI. |
+| `test/screenshots.mjs` | `npm run screenshots`: README images in `docs/screenshots/`. |
+| `Dockerfile`, `compose.yaml` | Container image (Linux, host networking). Data in `/data`. |
+| `data/` | **Matter controller identity (fabric keys). Never commit, never delete.** |
+| `viewer-data.sqlite` | The helper's database: settings, history, offline log, battery summaries. Never commit. |
+
+## Running
+
+```bash
+node matter-viewer-server.mjs --matter --lan   # starts matter-server too; viewer at http://localhost:5581
+```
+
+- Requires Node 22.13+.
+- `--matter` spawns `npx matter-server --storage-path <--storage, default ./data> --primary-interface <iface> --listen-address 127.0.0.1`.
+  - `<iface>` is `--iface`, else the interface with the default route (`defaultIface()`: `/proc/net/route` on Linux, `route -n get default` on macOS/BSD). If none is found, the flag is left out.
+- The real Matter server listens on `ws://localhost:5580/ws`.
+- Access:
+  - Without `--lan` the helper binds to 127.0.0.1 only.
+  - With `--lan` it binds to all interfaces. Other devices open `http://<hostname>.local:5581` and log in with a password, which is generated on the first `--lan` start, printed once and stored only as a scrypt hash in `kv` (`lan-auth`). `--reset-password` makes a new one and logs out all devices.
+  - Requests from this computer (loopback) need no password.
+  - Every request must be addressed to one of the computer's own names (guard against DNS rebinding). Non-GET requests and WebSockets need `Origin` = `Host`.
+  - The page reaches the Matter server only through the helper's `/ws` proxy. The Matter server itself stays on 127.0.0.1.
+
+## Testing without touching real devices
+
+`npm test` runs the smoke test (mock on 5690, helper on 5691, throwaway database). To click around by hand, use other ports and a throwaway database. This never uses the real `viewer-data.sqlite` or port 5580.
+
+```bash
+node test/seed.mjs /tmp/mv-test.sqlite
+PORT=5590 node test/mock-matter.mjs &
+node matter-viewer-server.mjs --matter-ws ws://localhost:5590/ws --port 5591 --db /tmp/mv-test.sqlite
+# open http://localhost:5591
+```
+
+To test command handling, start the mock with `MOCK_DELAY_MS=1500` (every answer arrives late) and/or `MOCK_SILENT=9` (node 9 never answers commands, pings or writes).
+
+To simulate a freshly started Matter server, start the mock with `MOCK_RECONNECT_MS=3000` (all nodes come back after 3 s) and optionally `MOCK_STAY_OFFLINE=7` (node 7 stays down). Pass `--offline-grace 8` to the helper to see the grace period end quickly.
+
+When opened through the helper, the page uses the helper's Matter server (`/api/status` → `matterWs`).
+A test page on 5591 therefore always talks to the mock.
+
+## Architecture notes and rules
+
+- **Matter data model:** a node has endpoints; each endpoint has clusters; each cluster has attributes, commands and events.
+  - Attribute keys are `"endpoint/cluster/attribute"` in decimal, e.g. `"1/6/0"` is OnOff.
+  - Struct fields are keyed by field id as a string (`"0"`), and code also accepts the field name.
+- **WebSocket API** (python-matter-server compatible):
+  - Messages are `{message_id, command, args}`.
+  - Commands used: `start_listening`, `device_command`, `write_attribute`, `read_attribute`, `commission_with_code` (with `network_only: true`), `interview_node`, `ping_node`.
+  - Events used: `node_added`, `node_updated`, `node_removed`, `attribute_updated` (data `[node_id, path, value]`), `node_event`, `thread_diagnostics_updated`.
+  - JSON may contain 64-bit integers. Both files have a bigint-safe `parseJSON`; keep using it.
+- **Settings** (rooms, groups, names, hidden endpoints, dashboard order, hidden card values, recorded values, history length):
+  - Stored by the helper in the `kv` table as one JSON (`config`). The page's `SHARED_KEYS` lists what is synced.
+  - Without the helper (page opened as a file), they fall back to localStorage.
+- **History stores changes only.** A new row is written only when a value differs from the last stored one; nothing is repeated periodically. The chart draws step lines (each value holds until the next change).
+- **Time slots:** `/api/history` returns one point per time slot: `[first ts, value after the slot's last change, low, high]`. It also returns `offline` intervals from the events log.
+- **Offline periods** are drawn as a red tinted area plus a red dotted line.
+  - A freshly started Matter server lists every node as unavailable until it reconnects. So after (re)connecting, the helper logs "offline" only for nodes still unavailable after `--offline-grace` (default 180 s), dated back to the connect time.
+  - `availability()` skips a state that is already the last one logged.
+- **Battery:**
+  - Every device's `*/47/12` (BatPercentRemaining, in half-percent units) is recorded automatically and never pruned.
+  - A jump of ≥ 10 % that holds for 24 h counts as a battery change. The old battery's drain rate and lifetime go into `battery_changes`, and its raw rows are deleted.
+  - A new battery uses the previous battery's rate until it has ≥ 7 days and a ≥ 2 % drop of its own.
+- **Retention:** a rolling window of `config.keepDays` (default 365) covering samples and events. Battery rows are excluded.
+- **Database migrations:**
+  - Append a new step to `MIGRATIONS` in `matter-viewer-server.mjs`. Never edit or reorder old steps.
+  - The database tracks its version in `PRAGMA user_version`.
+  - The helper backs up `viewer-data.backup-v<N>.sqlite` before migrating.
+  - The helper refuses to start against a newer database.
+  - Settings-format changes go in `CONFIG_MIGRATIONS` (`config.schema`).
+- **UI conventions:**
+  - Render by rebuilding HTML strings and handling events by delegation (`data-act`).
+  - Actions (commands, writes, identify) wait at most `cmdTimeoutS(k)` seconds: per device (device panel → Settings, `prefs.nodeTimeout`), else global (Settings → Actions, `prefs.cmdTimeout`), default 5. Ping is a diagnostic with its own `PING_TIMEOUT_S`.
+  - State changes are never optimistic: a switch flips only after the device confirmed; `busy()` shows the spinner meanwhile.
+  - Chip tooltips: hover shows them; a click on the tooltip or the chip pins it (× in its corner). Pinned tooltips, dialogs and the device/group panel each push a history entry (`layerOpened`/`layerClosed`), so Back closes the top one.
+  - Never use `prompt()`, `confirm()` or `alert()`: some embedded browsers don't support them. Use `askText()` or a modal.
+  - Clicking the device name in its panel opens `openDevice()`: name (`aliases`), type (`nodeType`, the "Group by Type" section) and icon (`nodeIcon`), stored only in the viewer's settings. The panel's Settings box holds room, group and the action timeout.
+  - Don't re-render during a slider drag, a drag-and-drop or while a select has focus (there are guards).
+  - The dark and light themes use CSS variables. Charts are hand-built SVG, single series, with no legend.
+  - Status colors are only `--ok`, `--warn` and `--bad`. Link quality (Wi-Fi signal, Thread links) uses five steps: those three plus `--okwarn` and `--warnbad` in between (`SIG_VAR`, `THREAD_SCALE`, `WIFI_SCALE`).
+  - Blinds hide their (useless) On/Off cluster.
+  - Any filter other than All lists devices flat (no rooms, no groups). "Low battery" and "Weak connection" sort worst first and show focused cards built from the same `batteryBodyHtml` / `linkBodyHtml` as the chip tooltips.
+  - Lights don't show "State" on cards; the switch shows it.
+  - UI texts stay ecosystem-neutral (no vendor names in instructions).
+
+## Git workflow
+
+- `main` always works. Every change goes on its own branch (`feature/…`, `fix/…`).
+- Run `npm test` and check the change against the mock (see above). Then merge into `main` with `git merge --no-ff` and delete the branch.
+- After merging, restart the helper (`Ctrl+C`, then run the command again) and reload the page.
+- If the UI changed visibly, run `npm run screenshots` and commit the new images.
+- Commit messages: short imperative subject; body lists what changed for the user.

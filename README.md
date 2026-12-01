@@ -1,0 +1,176 @@
+# MatterEye
+
+**See what your Matter devices are really doing.** Which battery dies next, which Thread link is weak, which sensor dropped offline three times last night. MatterEye is a local dashboard that answers this and records it over time, without a cloud and without moving your devices out of the app they are set up in.
+
+![Dashboard in dark mode](docs/screenshots/dashboard-dark.png)
+
+Smart-home apps tell you whether a light is on. MatterEye joins your devices as an **additional Matter controller** (Matter calls this *multi-admin*), so everything keeps working in your existing app, and watches them from a computer on your home network. Everything it records stays on that computer.
+
+## Features
+
+- **Battery life you can plan with.** Percentage inside the battery icon, an estimate of the time left from the measured drain, and an automatic record of each battery change with the old battery's lifetime.
+- **Thread link quality.** Role and link quality per device, every neighbour with its signal strength in five steps from *Excellent* to *Very weak*, and whether a sleepy device is asleep or awake right now. Wi-Fi devices show their signal too.
+- **Thread network map.** Routers, end devices, border routers and every link between them, colored by quality, with the weak links listed.
+- **History.** Record any value (temperature, power, position, battery, …) with one click. Only changes are stored, so a year of data stays small. Charts mark the periods a device was offline.
+- **Outage tracking.** When a device went offline, for how long, and how often it dropped in the last week.
+- **Focused filters.** *Offline*, *Low battery* (shortest time left first) and *Weak connection* (worst first) show just what matters for each problem.
+- **Control.** Lights, plugs, blinds, thermostats and locks, plus groups. Switches only flip once the device has confirmed the command, with a timeout you can set globally or per device.
+- **Your layout.** Rooms, groups, names, icons and device types, sorted by drag and drop. All of it is stored by MatterEye only, nothing is written to the devices.
+- **On your phone.** Optional access from other devices on your home network, protected by a password.
+- **Small.** One HTML file and one Node.js script, using only Node's built-in modules and its built-in SQLite. No build step.
+
+| | |
+|---|---|
+| ![Device panel with a temperature chart that marks offline periods](docs/screenshots/device-history.png) | ![Thread network map](docs/screenshots/thread-network.png) |
+| History with offline periods | Thread network map |
+| ![Pinned Thread tooltip with link quality per neighbour](docs/screenshots/thread-tooltip.png) | ![Dashboard on a phone](docs/screenshots/phone-light.png) |
+| Link quality per neighbour | On a phone |
+
+## How it works
+
+```
+ browser / phone ──► MatterEye helper (:5581) ──► Matter server (:5580, local only) ──► your devices
+                     settings, history,           controller identity,                  (Thread via your
+                     offline log (SQLite)         subscriptions                          border router, or Wi-Fi)
+```
+
+- The **Matter server** is the [Open Home Foundation Matter Server](https://github.com/matter-js/matterjs-server) (built on [matter.js](https://github.com/matter-js/matter.js)). It holds the controller identity and keeps a live subscription to every device. MatterEye can start it for you, or use one you already run.
+- The **helper** (`matter-viewer-server.mjs`) serves the page, passes its WebSocket through to the Matter server, and records history, outages and battery levels in `viewer-data.sqlite`.
+- The **page** (`matter-viewer.html`) is the whole user interface.
+
+## Requirements
+
+- **Node.js 22.13 or newer**, or Docker on Linux.
+- A computer on the **same network as your devices** (for Thread devices: the same network as your Thread border router, with IPv6 enabled).
+- Devices set up in a **Matter ecosystem that supports sharing with other apps** (multi-admin).
+
+> **Tested with:** Google Home as the ecosystem, with Thread and Wi-Fi devices. Apple Home, Amazon Alexa, SmartThings and Home Assistant all support sharing devices with another Matter controller and should work, but haven't been tested yet. Reports are welcome.
+
+## Getting started
+
+### Option 1: with its own Matter server (Node.js)
+
+```bash
+git clone https://github.com/sp33dlink/mattereye.git
+cd mattereye
+node matter-viewer-server.mjs --matter
+```
+
+Open http://localhost:5581. The first start downloads the Matter server through `npx`. Its controller identity is stored in `./data`.
+
+### Option 2: with a Matter server you already run
+
+MatterEye works with any Matter server that speaks the python-matter-server WebSocket API, for example a standalone Open Home Foundation Matter Server or the one inside Home Assistant (its port 5580 must be reachable from the computer running MatterEye):
+
+```bash
+node matter-viewer-server.mjs --matter-ws ws://192.168.1.20:5580/ws
+```
+
+You then see the devices that server already controls, and **Add devices** pairs new ones with that server.
+
+### Option 3: Docker (Linux)
+
+No Node.js needed. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts (including a Raspberry Pi). On macOS and Windows, use Node.js instead.
+
+```bash
+git clone https://github.com/sp33dlink/mattereye.git
+cd mattereye
+docker compose up -d
+```
+
+```bash
+docker logs mattereye
+```
+
+The log shows the password for other devices (only on the first start). Open `http://<this computer>:5581`.
+
+The controller identity and the database live in the `mattereye-data` volume. To use a Matter server you already run, change `command:` in [`compose.yaml`](compose.yaml). Without Compose:
+
+```bash
+docker build -t mattereye .
+```
+
+```bash
+docker run -d --name mattereye --network host --restart unless-stopped -v mattereye-data:/data mattereye
+```
+
+```bash
+docker run -d --name mattereye --network host --restart unless-stopped -v mattereye-data:/data mattereye --matter-ws ws://127.0.0.1:5580/ws --lan
+```
+
+### Adding devices
+
+1. In the app your device is set up in, open the device's settings and share it with another Matter app. The option is called something like *Linked Matter apps & services*, *Turn on pairing mode* or *Connected services*. The app shows a pairing code.
+2. In MatterEye click **Add devices** and paste the code. You can paste several codes, one per line. Codes expire after a few minutes.
+
+The device stays in its original app. To remove MatterEye from a device later, remove it from that device's list of linked apps in the original app.
+
+## Phone and tablet access
+
+```bash
+node matter-viewer-server.mjs --matter --lan
+```
+
+With `--lan` the helper also listens on your home network. Other devices open `http://<hostname>.local:5581` (the address is printed at startup) and log in with a password. The password is generated on the first `--lan` start and printed **once**. Only a hash of it is stored. `--reset-password` creates a new one and logs out every device. The computer running MatterEye never needs the password.
+
+Use this on your home network only. The connection is plain HTTP; never forward the port to the internet. See [SECURITY.md](SECURITY.md).
+
+## Options
+
+| Flag | Environment | Default | |
+|---|---|---|---|
+| `--port N` | `PORT` | `5581` | Port of the dashboard. |
+| `--matter` | | off | Also start the Matter server (`npx matter-server`, listening on 127.0.0.1:5580 only). |
+| `--matter-ws URL` | `MATTER_WS` | `ws://localhost:5580/ws` | Matter server to use. |
+| `--iface NAME` | `IFACE` | see below | Network interface the Matter server uses (with `--matter`). |
+| `--storage DIR` | `MATTER_STORAGE` | `./data` | Where the Matter server keeps the controller identity (with `--matter`). |
+| `--db FILE` | `VIEWER_DB` | `./viewer-data.sqlite` | MatterEye's database. |
+| `--keep-days N` | | `365` | Default history length (also adjustable in Settings). |
+| `--lan` | | off | Also listen on the home network, with password login. |
+| `--reset-password` | | | With `--lan`: create a new password and log out all devices. |
+| `--offline-grace S` | | `180` | Seconds after (re)connecting before still-unreachable devices count as offline. A freshly started Matter server needs a while to reach every device. |
+
+**`--iface`**: by default MatterEye passes the interface that carries the default route, i.e. the one your home network is on. It reads this from `/proc/net/route` on Linux and from `route get default` on macOS and BSD. On Windows, or if detection fails, the Matter server chooses itself. Set it when the computer has several networks (Ethernet and Wi-Fi, a VPN, container bridges) and your devices are on a different one than the default route. List the interfaces with `ip -br addr` (Linux), `ifconfig` (macOS) or `ipconfig` (Windows).
+
+## Your data
+
+| Path | What | |
+|---|---|---|
+| `data/` | The Matter controller identity (fabric keys). | **Back it up, never delete it.** Without it MatterEye can no longer reach your devices and every device has to be shared again. |
+| `viewer-data.sqlite` | Rooms, groups, names, history, outage log, battery data. | A backup copy is written automatically before each database upgrade. |
+
+MatterEye itself never contacts the internet. The Matter server downloads device certificates and firmware update information from the Connectivity Standards Alliance's public ledger.
+
+To record around the clock, MatterEye has to keep running. Run it on an always-on machine, use Docker's restart policy, or keep the computer from sleeping.
+
+## Development
+
+No dependencies to install. A simulated Matter server with 13 sample devices lets you work without touching real ones:
+
+```bash
+npm test
+```
+
+This runs [`test/smoke.mjs`](test/smoke.mjs): it starts the simulated server and the helper on test ports with a throwaway database, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`).
+
+To click around yourself:
+
+```bash
+node test/seed.mjs /tmp/mv-test.sqlite
+```
+
+```bash
+PORT=5590 node test/mock-matter.mjs
+```
+
+```bash
+node matter-viewer-server.mjs --matter-ws ws://localhost:5590/ws --port 5591 --db /tmp/mv-test.sqlite
+```
+
+Then open http://localhost:5591. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
+
+## License
+
+[MIT](LICENSE)
+
+Matter is a trademark of the Connectivity Standards Alliance. MatterEye is an independent project and is not affiliated with or endorsed by the Connectivity Standards Alliance, the Open Home Foundation or any ecosystem vendor.
