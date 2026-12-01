@@ -1,6 +1,6 @@
 {
   "name": "mattereye",
-  "version": "0.1.1",
+  "version": "0.2.0",
   "description": "Local dashboard for Matter and Thread devices: link quality, battery life, outage history and controls.",
   "private": true,
   "type": "module",
