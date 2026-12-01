@@ -178,7 +178,7 @@ This runs [`test/smoke.mjs`](test/smoke.mjs): it starts the helper in demo mode 
 
 To try a change next to a running MatterEye, use another port: `node matter-viewer-server.mjs --demo --port 5591`.
 
-The [live demo](https://sp33dlink.github.io/mattereye/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
+The [live demo](https://sp33dlink.github.io/mattereye/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. To check it before a release, `npm run demo:web` builds it and serves it at http://localhost:5592/mattereye/, the same way GitHub Pages does. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
