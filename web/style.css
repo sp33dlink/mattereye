@@ -33,6 +33,7 @@ header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 8
 .logo.flogo{width:16px;height:16px}
 .flogo .iris{fill:var(--accent)} .flogo .eye{animation:none!important}
 .pagefoot a.upd{color:var(--accent);font-weight:600;text-decoration:none} .pagefoot a.upd:hover{text-decoration:underline}
+a.fhome{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none} a.fhome:hover .fbrand>span,a.fhome:hover .fver{text-decoration:underline}
 .brand{font-weight:650;font-size:15px;display:flex;align-items:center;gap:7px;letter-spacing:-.01em}
 .brand b{font-weight:inherit;color:var(--accent)}
 /* logo: the iris shows the connection (green connected, red error, grey connecting: then the eye blinks) */

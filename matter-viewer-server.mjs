@@ -612,7 +612,7 @@ async function checkUpdate() {
   try {
     const r = await fetch(UPDATE_URL, { headers: { accept: "application/vnd.github+json", "user-agent": "threadwatch" }, signal: AbortSignal.timeout(15000) });
     if (!r.ok) return;
-    const rel = await r.json(), url = String(rel.html_url || "");
+    const rel = await r.json(), url = String(rel.html_url || "").replace(/\/tag\/[^/]*$/, "");   // the releases list
     update = rel.tag_name && isNewer(rel.tag_name, VERSION) && /^https:\/\//.test(url) ? { version: String(rel.tag_name).replace(/^v/, ""), url } : null;
     if (update) log(`update available: ${update.version} → ${update.url}`);
   } catch {}
