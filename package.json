@@ -12,7 +12,12 @@
     "start": "node matter-viewer-server.mjs --matter",
     "demo": "node matter-viewer-server.mjs --demo",
     "demo:web": "node demo/preview-site.mjs",
-    "test": "node test/smoke.mjs",
+    "build": "node scripts/build.mjs",
+    "test": "node --test test/unit/*.test.mjs && node test/smoke.mjs",
+    "test:unit": "node --test test/unit/*.test.mjs",
     "screenshots": "node test/screenshots.mjs docs/screenshots"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2"
   }
 }

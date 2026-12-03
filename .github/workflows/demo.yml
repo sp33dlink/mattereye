@@ -27,6 +27,7 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: lts/*
+      - run: npm ci --no-audit --no-fund
       - name: Build the demo site
         run: node demo/build-site.mjs site
       - uses: actions/configure-pages@v5

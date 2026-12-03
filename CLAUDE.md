@@ -11,13 +11,15 @@ with another Matter app. So far only tested with Google Home as the ecosystem.
 
 | File | What it is |
 |---|---|
-| `matter-viewer.html` | The whole UI: one self-contained file with vanilla JS and no build step. It talks to the Matter server over WebSocket and to the helper over `api/*`. |
+| `web/` | The whole UI: `index.html`, `style.css` and vanilla JS ES modules in `web/js/` (one per topic, started by `main.js`). No build step in development: the helper serves the folder as is. It talks to the Matter server over WebSocket and to the helper over `api/*`. |
+| `scripts/build.mjs` | `npm run build`: release build in `dist/` (not committed) with esbuild: the page bundled into one `matter-viewer.html`, and it, the helper and `demo/` minified without comments. The helper serves `matter-viewer.html` when it finds one next to itself, else `web/`. Used by the Docker image, the release archive and the Pages demo. |
 | `matter-viewer-server.mjs` | The helper ("companion server"). It uses Node built-ins only (`node:sqlite`, global `WebSocket`, `node:http`) and has no npm dependencies. |
 | `demo/matter-demo.mjs` | Simulated Matter server with the demo devices (from `demo/devices.js`). Started by `--demo`. |
 | `demo/seed.mjs` | Fills a demo database with rooms, history, offline periods and battery changes. |
 | `demo/build-site.mjs`, `demo/web/backend.js` | Browser-only demo for GitHub Pages (`site/`, not committed): the page plus `devices.js` as the WebSocket and `backend.js` answering `api/*` from data recorded from `--demo` at build time (timestamps moved to the present on load). |
 | `test/harness.mjs`, `test/cdp.mjs` | Start the helper in demo mode on a test port; drive headless Chrome over the DevTools protocol (no npm packages). |
-| `test/smoke.mjs` | `npm test`: API, access rules and page check. Runs in CI. |
+| `test/unit/` | Unit tests (`node --test`) for the page's pure logic. `dom.mjs` is a do-nothing DOM so any `web/js` module can be imported in Node. |
+| `test/smoke.mjs` | API, access rules and page check. `MATTEREYE_DIR=dist` runs it against the release build. `npm test` runs the unit tests, then this. Both run in CI, also against `dist/`. |
 | `test/screenshots.mjs` | `npm run screenshots`: README images in `docs/screenshots/`. |
 | `Dockerfile`, `compose.yaml` | Container image (Linux, host networking). Data in `/data`. |
 | `data/` | **Matter controller identity (fabric keys). Never commit, never delete.** |
@@ -44,7 +46,7 @@ node matter-viewer-server.mjs --matter --lan   # starts matter-server too; viewe
 
 `--demo` starts `demo/matter-demo.mjs` on a free port and uses a throwaway database in the temp folder, filled by `demo/seed.mjs` and deleted on exit (`VIEWER_DB` is ignored; `--db FILE` keeps one and fills it only if new). It can't be combined with `--matter` or `--matter-ws`. `/api/status` reports `demo: true` and the page shows a **Demo** chip in the header.
 
-`npm test` runs the smoke test (helper in demo mode on 5691). To click around next to the real helper, use another port. This never uses the real `viewer-data.sqlite` or port 5580.
+`npm test` runs the unit tests and the smoke test (helper in demo mode on 5691). To click around next to the real helper, use another port. This never uses the real `viewer-data.sqlite` or port 5580.
 
 ```bash
 node matter-viewer-server.mjs --demo --port 5591
@@ -90,6 +92,7 @@ A page on 5591 therefore always talks to the demo devices.
   - The helper refuses to start against a newer database.
   - Settings-format changes go in `CONFIG_MIGRATIONS` (`config.schema`).
 - **UI conventions:**
+  - Modules: each `web/js` file imports what it uses and exports what others use. An imported binding can't be assigned, so shared `let` state changes through a setter in its own module (`setBackend`, `setDragging`, `resetGraphLayout`) or lives on `S`. Code that runs at module load must not use another module's `const` (import cycles); put it in a function or in `main.js`. Tests reach the page only through the DOM and `api/*`, never through page globals (there are none).
   - Render by rebuilding HTML strings and handling events by delegation (`data-act`).
   - Actions (commands, writes, identify) wait at most `cmdTimeoutS(k)` seconds: per device (device panel → Settings, `prefs.nodeTimeout`), else global (Settings → Actions, `prefs.cmdTimeout`), default 5. Ping is a diagnostic with its own `PING_TIMEOUT_S`.
   - State changes are never optimistic: a switch flips only after the device confirmed; `busy()` shows the spinner meanwhile.

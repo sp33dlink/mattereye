@@ -1,4 +1,8 @@
 *
-!matter-viewer.html
+!package.json
+!package-lock.json
+!LICENSE
 !matter-viewer-server.mjs
+!web/
 !demo/
+!scripts/

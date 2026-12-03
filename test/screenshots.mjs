@@ -1,7 +1,7 @@
 // Takes the README screenshots from the simulated devices: node test/screenshots.mjs [outdir]
 import fs from "node:fs";
 import path from "node:path";
-import { startStack } from "./harness.mjs";
+import { startStack, shownDevicesExpr } from "./harness.mjs";
 import { launch } from "./cdp.mjs";
 
 const out = path.resolve(process.argv[2] || "docs/screenshots");
@@ -15,9 +15,8 @@ async function open(width, height, opts) {
   const page = await chrome.newPage();
   await page.viewport(width, height, opts);
   await page.goto(stack.url + "/");
-  await page.waitFor(`(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (groupById(c.dataset.g.replace(/^g:/, ""))?.members.length || 0), 0)) >= 13`);
+  await page.waitFor(`${await shownDevicesExpr(stack.url)} >= 13`);
   await pause(1500);                                    // history, battery and availability data
-  await page.eval(`render(); 0`);
   // the screenshots show MatterEye as it looks with real devices
   await page.eval(`document.head.insertAdjacentHTML("beforeend", "<style>#demochip{display:none!important}</style>"); 0`);
   return page;

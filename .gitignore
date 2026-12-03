@@ -12,5 +12,6 @@ node_modules/
 # OS files
 .DS_Store
 
-# Built demo site (demo/build-site.mjs)
+# Release build (npm run build) and demo site (demo/build-site.mjs)
+dist/
 site/
