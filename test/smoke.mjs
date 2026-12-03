@@ -4,7 +4,7 @@
 import fs from "node:fs";
 import net from "node:net";
 import http from "node:http";
-import { startStack, lanAddress, shownDevicesExpr } from "./harness.mjs";
+import { startStack, startDemoServer, lanAddress, shownDevicesExpr } from "./harness.mjs";
 import { launch, findChrome } from "./cdp.mjs";
 
 let failures = 0;
@@ -33,6 +33,29 @@ try {
   for (const p of ["/api/battery", "/api/avail", "/api/log?limit=5"]) check(`${p} answers`, (await fetch(base + p)).status === 200);
   const foreignHost = await new Promise(r => http.get({ host: "127.0.0.1", port: stack.port, path: "/", headers: { host: "evil.example" } }, res => { res.resume(); r(res.statusCode); }).on("error", () => r(0)));
   check("unknown host name is refused (DNS rebinding)", foreignHost === 403, String(foreignHost));
+
+  check("demo mode keeps its Matter server", (await fetch(base + "/api/matter", { method: "PUT", headers: { origin: base }, body: '{"mode":"integrated"}' })).status === 409);
+
+  /* ---------- choosing the Matter server (helper without --demo) ---------- */
+  {
+    const sim = await startDemoServer();
+    const other = await startStack({ port: 5693, matterWs: "ws://127.0.0.1:9/ws", demoEnv: { UPDATE_URL: `http://127.0.0.1:${releases.address().port}/latest` } });
+    const ob = other.url, put = body => fetch(ob + "/api/matter", { method: "PUT", headers: { origin: ob, "content-type": "application/json" }, body: JSON.stringify(body) });
+    try {
+      const m = await (await fetch(ob + "/api/matter")).json();
+      check("start options are the first choice", m.mode === "manual" && m.url === "ws://127.0.0.1:9/ws" && m.connected === false, JSON.stringify(m));
+      check("a malformed address is refused", (await put({ mode: "manual", url: "http://x" })).status === 400);
+      const dead = await put({ mode: "manual", url: "ws://127.0.0.1:9/ws" });
+      check("an address without a Matter server is refused", dead.status === 502 && /No Matter server/.test((await dead.json()).error));
+      check("switching to another Matter server", (await put({ mode: "manual", url: sim.url })).status === 200);
+      let st; for (let i = 0; i < 50; i++) { st = await (await fetch(ob + "/api/status")).json(); if (st.nodes === DEMO_DEVICES) break; await new Promise(r => setTimeout(r, 200)); }
+      check("… its devices arrive", st.matter === true && st.nodes === DEMO_DEVICES, JSON.stringify({ matter: st.matter, nodes: st.nodes }));
+      const hostPort = new URL(sim.url).host;
+      const ha = await put({ mode: "ha", haHost: "http://" + hostPort + "/" });
+      const hm = await (await fetch(ob + "/api/matter")).json();
+      check("Home Assistant: host and port become the address", ha.status === 200 && hm.mode === "ha" && hm.haHost === hostPort && hm.effective === `ws://${hostPort}/ws`, JSON.stringify(hm));
+    } finally { other.stop(); sim.stop(); }
+  }
 
   /* ---------- access from another device (--lan) ---------- */
   const ip = lanAddress();
@@ -82,6 +105,17 @@ try {
       check("footer links to the releases", foot.href === "https://github.com/sp33dlink/Threadwatch/releases", foot.href);
       check("header shows the Demo chip", await page.eval(`getComputedStyle(document.getElementById("demochip")).display !== "none"`));
       check("group card shows the demo group's color", await page.eval(`!!document.querySelector('.card[data-g] .swatch')`));
+      // Settings: categories on the left, the demo can't change its Matter server, theme switch
+      await page.eval(`document.querySelector('[data-act="settings"]').click()`);
+      await page.waitFor(`!!document.querySelector("#modal .settings .stabs")`).catch(() => {});
+      const st = await page.eval(`[...document.querySelectorAll(".stabs button")].map(b => b.textContent)`);
+      check("Settings show their categories", JSON.stringify(st) === JSON.stringify(["General", "Actions", "Rooms", "History", "Advanced"]), JSON.stringify(st));
+      check("… the demo explains its Matter server", await page.eval(`!document.querySelector('[data-act="msrc"]') && document.querySelector(".spane").textContent.includes("simulated devices")`));
+      await page.eval(`document.querySelector('[data-act="theme"][data-v="light"]').click()`);
+      check("… the theme can be chosen", await page.eval(`document.documentElement.dataset.theme === "light" && getComputedStyle(document.body).backgroundColor === "rgb(245, 246, 248)"`));
+      await page.eval(`document.querySelector('[data-act="theme"][data-v="system"]').click(); document.querySelector('[data-act="stab"][data-v="rooms"]').click()`);
+      check("… another category opens", await page.eval(`!document.documentElement.dataset.theme && !!document.querySelector('[data-act="roomadd"]')`));
+      await page.eval(`document.querySelector('[data-act="modalclose"]').click()`);
       // update check off → no update; logo, name and version link to the repository instead
       await page.eval(`(async () => { const cfg = await (await fetch("api/config")).json(); await fetch("api/config", { method: "PUT", body: JSON.stringify({ ...cfg, updateCheck: false }) }); })()`);
       await page.goto(base);

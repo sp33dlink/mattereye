@@ -17,6 +17,10 @@ export const prefs = (() => {
 const SHARED_KEYS = ["vis", "aliases", "rooms", "groups", "nodeRoom", "tracked", "groupBy", "order", "cardHide", "keepDays", "cmdTimeout", "nodeTimeout", "nodeIcon", "nodeType", "colorPresets", "updateCheck"];
 export let backend = null, saveTimer = null;
 export function setBackend(b) { backend = b; }
+export function applyTheme() {
+  const t = prefs.theme, root = document.documentElement;
+  if (t === "light" || t === "dark") root.dataset.theme = t; else delete root.dataset.theme;
+}
 export async function refreshStatus() { if (backend) { try { backend = await (await fetch("api/status", { cache: "no-store" })).json(); } catch (e) {} } }
 export function savePrefs() {
   try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {}

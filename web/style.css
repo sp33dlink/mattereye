@@ -6,10 +6,14 @@
   --r:12px;
   font-family:-apple-system,BlinkMacSystemFont,"SF Pro Text","Segoe UI",Roboto,Helvetica,Arial,sans-serif;
 }
+/* dark: follows the device ("System" in Settings → General) unless light or dark is chosen there */
 @media (prefers-color-scheme:dark){
-  :root{--bg:#0e1014;--panel:#171a20;--panel2:#1f232b;--text:#e7e9ee;--muted:#8a92a2;--line:#2a2f39;
-  --accent:#5b8cff;--accent-soft:#1d2a47;--shadow:none}
+  :root:not([data-theme=light]){--bg:#0e1014;--panel:#171a20;--panel2:#1f232b;--text:#e7e9ee;--muted:#8a92a2;--line:#2a2f39;
+  --accent:#5b8cff;--accent-soft:#1d2a47;--shadow:none;color-scheme:dark}
 }
+:root[data-theme=dark]{--bg:#0e1014;--panel:#171a20;--panel2:#1f232b;--text:#e7e9ee;--muted:#8a92a2;--line:#2a2f39;
+  --accent:#5b8cff;--accent-soft:#1d2a47;--shadow:none;color-scheme:dark}
+:root[data-theme=light]{color-scheme:light}
 *{box-sizing:border-box}
 html,body{margin:0;height:100%;background:var(--bg);color:var(--text);font-size:14px}
 button,select,input{font:inherit;color:inherit}
@@ -79,7 +83,8 @@ main{padding:18px 20px 60px;max-width:1500px;margin:0 auto}
 .card-top{display:flex;gap:11px;align-items:flex-start}
 .ico{width:38px;height:38px;border-radius:10px;display:grid;place-items:center;background:var(--panel2);color:var(--muted);flex:none}
 .ico.on{background:#fff4d6;color:#c27c00}
-@media (prefers-color-scheme:dark){.ico.on{background:#3a2f12;color:#ffc94d}}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]) .ico.on{background:#3a2f12;color:#ffc94d}}
+:root[data-theme=dark] .ico.on{background:#3a2f12;color:#ffc94d}
 .ico svg.i{width:21px;height:21px}
 .title{font-weight:620;font-size:15px;line-height:1.25;word-break:break-word}
 .sub{color:var(--muted);font-size:12px;margin-top:2px}
@@ -237,6 +242,27 @@ input[type=range].ctk:disabled{opacity:.35}
 .modal.open{display:grid}
 .mbox{background:var(--panel);border-radius:14px;width:min(560px,94vw);max-height:88vh;overflow:auto;padding:18px;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 .mbox h2{margin:0 0 6px;font-size:17px}
+/* Settings: categories on the left (a row on top on phones), the chosen one on the right */
+.mbox.wide{width:min(820px,96vw);padding:0;overflow:hidden}
+.settings{display:grid;grid-template-columns:180px 1fr;height:min(600px,86vh);position:relative}
+.stabs{background:var(--panel2);border-right:1px solid var(--line);padding:16px 10px;display:flex;flex-direction:column;gap:2px;overflow:auto}
+.stabs h2{margin:2px 10px 12px}
+.stabs button{border:0;background:none;text-align:left;padding:8px 10px;border-radius:8px;font-weight:550;color:var(--muted)}
+.stabs button:hover{background:var(--panel);color:var(--text)}
+.stabs button.act{background:var(--accent-soft);color:var(--accent)}
+.spane{padding:16px 22px 22px;overflow:auto}
+.spane h3{margin:22px 0 8px;font-size:14px} .spane h3:first-child{margin-top:4px}
+.sclose{position:absolute;top:10px;right:10px}
+.srcopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
+.srcopt.act{border-color:var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.srcopt input[type=radio]{margin:3px 0 0}
+.srcopt>span{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
+.srcopt .txt{margin:6px 0 2px;width:100%}
+.small.bad{color:var(--bad)}
+@media (max-width:700px){.settings{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:86vh}
+  .stabs{flex-direction:row;align-items:center;border-right:0;padding:10px;margin-right:44px;background:none}
+  .settings{background:var(--panel2)} .spane{background:var(--panel);border-top:1px solid var(--line)} .sclose{top:9px;right:8px}
+  .stabs h2{display:none} .stabs button{white-space:nowrap} .spane{padding:14px 16px 18px}}
 .mbox textarea{width:100%;min-height:120px;font-family:ui-monospace,Menlo,monospace;font-size:12.5px}
 .qrow{display:flex;justify-content:space-between;gap:10px;padding:7px 0;border-top:1px solid var(--line);font-size:12.5px}
 .toasts{position:fixed;bottom:48px;left:50%;transform:translateX(-50%);z-index:80;display:flex;flex-direction:column;gap:8px;align-items:center}

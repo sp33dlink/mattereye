@@ -76,13 +76,19 @@ Instead of cloning, you can download `threadwatch-<version>.tar.gz` from the [re
 
 ### Option 2: with a Matter server you already run
 
-Threadwatch works with any Matter server that speaks the python-matter-server WebSocket API, for example a standalone Open Home Foundation Matter Server or the one inside Home Assistant (its port 5580 must be reachable from the computer running Threadwatch):
+Threadwatch works with any Matter server that speaks the python-matter-server WebSocket API, for example a standalone Open Home Foundation Matter Server or the one of Home Assistant. Start Threadwatch without `--matter`, open **Settings → General** and choose the Matter server:
 
-```bash
-node matter-viewer-server.mjs --matter-ws ws://192.168.1.20:5580/ws
-```
+- **Integrated:** Threadwatch's own (the same as `--matter`).
+- **Home Assistant:** enter Home Assistant's address, e.g. `homeassistant.local`. Threadwatch connects to port 5580 there. With Home Assistant OS, the Matter integration runs the **Matter Server** add-on, which keeps this port closed: open the add-on, go to **Configuration → Network** and enter `5580`. Without add-ons (Home Assistant Container or Core) you run the Matter server yourself; it also uses port 5580 unless you changed it.
+- **Manual:** any address, such as `ws://192.168.1.20:5580/ws`.
 
-You then see the devices that server already controls, and **Add devices** pairs new ones with that server.
+**Connect** checks that a Matter server answers before switching. The choice is saved and wins over the start options; `--matter` and `--matter-ws ws://…` only set the first choice.
+
+You then see the devices that server already controls (with Home Assistant: every Matter device in Home Assistant, without pairing codes), and **Add devices** pairs new ones with that server.
+
+The Matter server's WebSocket has no password: anyone who can reach port 5580 can control your devices. Only open it on a home network you trust.
+
+Rooms, names and history belong to a server's device numbers, and every server numbers its devices itself. After switching to another Matter server they may point to other devices.
 
 ### Option 3: Docker (Linux)
 
@@ -145,8 +151,8 @@ Use this on your home network only. The connection is plain HTTP; never forward 
 | Flag | Environment | Default | |
 |---|---|---|---|
 | `--port N` | `PORT` | `5581` | Port of the dashboard. |
-| `--matter` | | off | Also start the Matter server (`npx matter-server`, listening on 127.0.0.1:5580 only). |
-| `--matter-ws URL` | `MATTER_WS` | `ws://localhost:5580/ws` | Matter server to use. |
+| `--matter` | | off | Also start the Matter server (`npx matter-server`, listening on 127.0.0.1:5580 only). Only until another Matter server is chosen in Settings → General. |
+| `--matter-ws URL` | `MATTER_WS` | `ws://localhost:5580/ws` | Matter server to use, until another one is chosen in Settings → General. |
 | `--demo` | | off | Simulated devices and a throwaway database (or `--db FILE`, filled with demo data if it doesn't exist). |
 | `--iface NAME` | `IFACE` | see below | Network interface the Matter server uses (with `--matter`). |
 | `--storage DIR` | `MATTER_STORAGE` | `./data` | Where the Matter server keeps the controller identity (with `--matter`). |

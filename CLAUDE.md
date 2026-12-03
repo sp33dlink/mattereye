@@ -32,6 +32,7 @@ node matter-viewer-server.mjs --matter --lan   # starts matter-server too; viewe
 ```
 
 - Requires Node 22.13+.
+- **Matter server source** (Settings → General, `/api/matter`, kv `matter-source`): `integrated` (the helper spawns matter-server, below), `ha` (Home Assistant: `ws://<host>:5580/ws`, a port may be given with the host) or `manual` (any `ws://` address). A PUT first checks that a Matter server answers (`probeMatter`), then `applySource` stops/starts the integrated server, drops the old connection, the page's proxied sockets and the node list. The saved choice wins over `--matter`/`--matter-ws`, which only set the first one. Not in demo mode.
 - `--matter` spawns `npx matter-server --storage-path <--storage, default ./data> --primary-interface <iface> --listen-address 127.0.0.1`.
   - `<iface>` is `--iface`, else the interface with the default route (`defaultIface()`: `/proc/net/route` on Linux, `route -n get default` on macOS/BSD). If none is found, the flag is left out.
 - The real Matter server listens on `ws://localhost:5580/ws`.
@@ -110,7 +111,9 @@ A page on 5591 therefore always talks to the demo devices.
   - Battery warnings (`batteryWarnings`): runtime under 30 days (orange, red under 10: `runtimeClass`) and a new battery draining ≥ 1.5× faster than the previous one (`drainCompare`). They show next to the battery in its chip, colored in the tooltip and the panel, and put the device in the "Battery warnings" filter (`hasBatteryWarning`, which also includes a low level).
   - Lights don't show "State" on cards; the switch shows it.
   - Color: a color is `{h, s}` or `{ct}` (mireds). `lightColor()` reads it by ColorMode and ignores impossible values (some lights report a 0–65279 range or 65279 while showing a color: `validMireds`). `applyColor()` sends white as a temperature and colors as hue/sat (or xy), switching the light on first. The panel shows a color circle that opens the picker (`openColorPicker`: wheel, white tones, presets in `prefs.colorPresets`: `{all}` or a per-light `{group, map}` snapshot). The color temperature slider is in kelvin (warm left) and is dimmed without a value while the light shows a color.
-  - UI texts stay ecosystem-neutral (no vendor names in instructions).
+  - UI texts stay ecosystem-neutral (no vendor names in pairing instructions). The exception is the Home Assistant option for the Matter server.
+  - Settings (`renderSettings`): categories on the left (a row on top on phones), `S.settingsTab`. Most settings apply at once; the Matter server switches with its Connect button. Text typed into the address fields survives re-renders (`keepDrafts`).
+  - Theme: `prefs.theme` (system, light, dark; this browser only) sets `data-theme` on `<html>`; the dark colors apply for `data-theme=dark` or for a dark device unless `data-theme=light`.
 
 ## Git workflow
 

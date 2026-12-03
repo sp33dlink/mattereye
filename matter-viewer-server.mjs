@@ -20,6 +20,8 @@
 // Options (flags or environment variables):
 //   --port 5581            PORT
 //   --matter-ws URL        MATTER_WS   (default ws://localhost:5580/ws)
+//                          The Matter server chosen in the viewer (Settings → General) wins over --matter and
+//                          --matter-ws; these only set where Threadwatch connects until something is chosen there.
 //   --demo                 demo mode: starts a simulated Matter server with sample devices and uses a throwaway,
 //                          pre-filled database (or --db FILE, filled if it doesn't exist yet). The real
 //                          viewer-data.sqlite and Matter server are never touched.
@@ -93,16 +95,29 @@ function defaultIface() {
   } catch {}
   return null;
 }
+// The integrated Matter server ("Integrated" in Settings → General, or --matter): npx matter-server on this computer.
 let matterProc = null;
-if (flag("matter")) {
+const INTEGRATED_WS = "ws://localhost:5580/ws";
+function startMatter() {
+  if (matterProc) return;
   const iface = arg("iface", process.env.IFACE || defaultIface());
   const storage = path.resolve(DIR, arg("storage", process.env.MATTER_STORAGE || "data"));
   log(`starting matter-server (interface ${iface || "chosen by matter-server"}, storage ${storage}) …`);
-  matterProc = spawn("npx", ["--yes", "matter-server", "--storage-path", storage, ...(iface ? ["--primary-interface", iface] : []), "--listen-address", "127.0.0.1"],
+  const p = matterProc = spawn("npx", ["--yes", "matter-server", "--storage-path", storage, ...(iface ? ["--primary-interface", iface] : []), "--listen-address", "127.0.0.1"],
     { cwd: DIR, stdio: ["ignore", "pipe", "pipe"], env: process.env });
   const pipe = s => s.on("data", d => String(d).split("\n").filter(Boolean).forEach(l => console.log("  [matter] " + l)));
-  pipe(matterProc.stdout); pipe(matterProc.stderr);
-  matterProc.on("exit", c => { log("matter-server exited with code", c); matterProc = null; });
+  pipe(p.stdout); pipe(p.stderr);
+  p.on("exit", c => { log("matter-server exited with code", c); if (matterProc === p) matterProc = null; });
+}
+// Stops it and waits until it has let go of its port and storage.
+function stopMatter() {
+  const p = matterProc;
+  if (!p) return Promise.resolve();
+  matterProc = null;
+  return new Promise(resolve => {
+    p.once("exit", resolve); p.kill("SIGINT");
+    setTimeout(() => { if (p.exitCode === null) p.kill("SIGKILL"); }, 8000);
+  });
 }
 /* ---------- optional: demo mode (simulated Matter server) ---------- */
 let demoProc = null, demoDb = null;
@@ -272,7 +287,7 @@ const prune = () => {
 prune(); setInterval(prune, 6 * 3600 * 1000);
 
 /* ---------- connection to the Matter server ---------- */
-let ws = null, wsOk = false, msgId = 0, retry = 1000;
+let ws = null, wsOk = false, msgId = 0, retry = 1000, reconnectTimer = null;
 function connectMatter() {
   ws = new WebSocket(MATTER_WS);
   ws.onopen = () => {
@@ -314,7 +329,7 @@ function connectMatter() {
   ws.onclose = () => {
     if (wsOk) log("lost connection to the Matter server, retrying …");
     wsOk = false;
-    setTimeout(connectMatter, retry); retry = Math.min(retry * 2, 15000);
+    clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectMatter, retry); retry = Math.min(retry * 2, 15000);
   };
   ws.onerror = () => {};
 }
@@ -339,7 +354,45 @@ function scheduleOfflineCheck() {
     for (const [k, n] of nodes) if (n.available === false) availability(k, false, since);
   }, OFFLINE_GRACE_MS);
 }
+// Where the Matter server is: the choice saved in Settings → General, else the start options.
+//   integrated  Threadwatch's own matter-server (see startMatter)
+//   ha          Home Assistant's Matter server: ws://<host>:5580/ws (the port can be given with the host)
+//   manual      any WebSocket address
+const HA_PORT = 5580;
+const haUrl = host => `ws://${host}${/^\[.*\]:\d+$|^[^:[]+:\d+$/.test(host) ? "" : ":" + HA_PORT}/ws`;
+const sourceUrl = s => s.mode === "integrated" ? INTEGRATED_WS : s.mode === "ha" ? haUrl(s.haHost) : s.url;
+const START_SOURCE = flag("matter") ? { mode: "integrated" } : { mode: "manual", url: MATTER_WS };
+let source = DEMO ? { mode: "demo" } : (() => { try { return JSON.parse(getKV.get("matter-source")?.v || "null"); } catch { return null; } })() || START_SOURCE;
+if (!DEMO) { MATTER_WS = sourceUrl(source); if (source.mode === "integrated") startMatter(); }
 setTimeout(connectMatter, matterProc ? 4000 : 0);
+
+// Checks that a Matter server answers at url: it sends its server info right after connecting.
+function probeMatter(url, ms = 6000) {
+  return new Promise(resolve => {
+    let sock, done = false;
+    const end = err => { if (done) return; done = true; clearTimeout(timer); try { sock.close(); } catch {} resolve(err); };
+    const timer = setTimeout(() => end("no answer"), ms);
+    try { sock = new WebSocket(url); } catch (e) { return end(String(e.message || e)); }
+    sock.onmessage = ev => { let m; try { m = parseJSON(String(ev.data)); } catch {} end(m && ("schema_version" in m || "fabric_id" in m) ? null : "not a Matter server"); };
+    sock.onerror = () => end("can't connect");
+    sock.onclose = () => end("closed the connection");
+  });
+}
+// Switches to another Matter server: drops the old connection, the page's proxied sockets and the node list.
+const proxied = new Set();
+async function applySource(next) {
+  source = next;
+  setKV.run("matter-source", JSON.stringify(next));
+  if (next.mode === "integrated") startMatter(); else await stopMatter();
+  const url = sourceUrl(next);
+  log("Matter server:", next.mode, url);
+  if (url === MATTER_WS && wsOk) return;
+  MATTER_WS = url; nodes.clear();
+  for (const s of proxied) s.destroy();
+  retry = matterProc ? 4000 : 500;
+  if (ws && ws.readyState <= 1) ws.close();             // its onclose connects again, to the new address
+  else { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectMatter, retry); }
+}
 
 /* ---------- battery runtime estimate ---------- */
 // A battery change (or recharge) is a jump up of ≥ 10 %. Once it has held for 24 h, the old battery's
@@ -506,6 +559,27 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, version: VERSION, update, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
     }
     if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
+    if (url.pathname === "/api/matter" && req.method === "GET")
+      return json(res, 200, { ...source, effective: DEMO ? null : MATTER_WS, connected: wsOk, haPort: HA_PORT });
+    if (url.pathname === "/api/matter" && req.method === "PUT") {
+      if (DEMO) return json(res, 409, { error: "The demo always uses its simulated devices." });
+      let body; try { body = JSON.parse(await readBody(req, 4096)); } catch { return json(res, 400, { error: "bad request" }); }
+      const mode = body && body.mode, next = { mode };
+      if (mode === "manual") {
+        next.url = String(body.url || "").trim();
+        if (!/^ws:\/\/[^\s/?#]+(\/[^\s]*)?$/i.test(next.url)) return json(res, 400, { error: "Enter an address like ws://192.168.1.20:5580/ws" });
+      } else if (mode === "ha") {
+        next.haHost = String(body.haHost || "").trim().replace(/^https?:\/\//i, "").replace(/\/.*$/, "");
+        next.haHost = next.haHost.replace(/:8123$/, "");          // Home Assistant's web port: the Matter server is on 5580
+        if (!/^(\[[0-9a-f:.]+\]|[a-z0-9.-]+)(:\d{1,5})?$/i.test(next.haHost)) return json(res, 400, { error: "Enter the address of Home Assistant, e.g. homeassistant.local or 192.168.1.10" });
+      } else if (mode !== "integrated") return json(res, 400, { error: "unknown mode" });
+      if (mode !== "integrated") {
+        const err = await probeMatter(sourceUrl(next));
+        if (err) return json(res, 502, { error: `No Matter server at ${sourceUrl(next)} (${err}).`, url: sourceUrl(next) });
+      }
+      await applySource(next);
+      return json(res, 200, { ok: true, url: MATTER_WS });
+    }
     if (url.pathname === "/api/config" && req.method === "PUT") {
       const next = JSON.parse(await readBody(req));
       if (!next || typeof next !== "object" || Array.isArray(next)) return json(res, 400, { error: "bad config" });
@@ -588,6 +662,7 @@ server.on("upgrade", (req, sock, head) => {
   const url = new URL(req.url, "http://localhost");
   if (url.pathname !== "/ws" || !hostOk(req) || !originOk(req) || !authed(req)) { sock.end("HTTP/1.1 403 Forbidden\r\n\r\n"); return; }
   const target = new URL(MATTER_WS);
+  proxied.add(sock); sock.on("close", () => proxied.delete(sock));
   const up = net.connect(Number(target.port) || 80, target.hostname === "localhost" ? "127.0.0.1" : target.hostname, () => {
     const headers = Object.entries(req.headers).filter(([k]) => !["host", "origin", "cookie"].includes(k)).map(([k, v]) => `${k}: ${v}`);
     up.write([`GET ${target.pathname}${target.search} HTTP/1.1`, `host: ${target.host}`, ...headers].join("\r\n") + "\r\n\r\n");
