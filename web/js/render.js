@@ -66,6 +66,13 @@ export function render() {
 }
 
 function connHtml() {
+  if (backend && !backend.demo) return `<div class="conn">
+    <h2>${S.status === "connecting" ? "Connecting to the Matter server…" : "Not connected"}</h2>
+    <p class="muted">Threadwatch can't reach the Matter server${backend.matterWs ? ` at <span class="mono">${esc(backend.matterWs)}</span>` : ""}.
+      Choose where it is in Settings → General: Threadwatch's own, the one of Home Assistant or another one.</p>
+    <div class="row" style="margin-top:12px"><button class="btn primary" data-act="settings">Open Settings</button></div>
+    ${S.error ? `<p class="small" style="color:var(--bad)">${esc(S.error)} — retrying automatically.</p>` : ""}
+  </div>`;
   return `<div class="conn">
     <h2>${S.status === "connecting" ? "Connecting to the Matter server…" : "Not connected"}</h2>
     <p class="muted">This page talks to a Matter server (python-matter-server compatible WebSocket API). Start one together with the viewer:</p>

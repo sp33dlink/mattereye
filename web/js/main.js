@@ -1,4 +1,4 @@
-import { initBackend, refreshStatus } from "./prefs.js";
+import { applyTheme, initBackend, refreshStatus } from "./prefs.js";
 import "./json.js";
 import { S } from "./state.js";
 import { connect } from "./ws.js";
@@ -23,6 +23,7 @@ import "./editor.js";
 import "./order.js";
 
 setInterval(() => { if (S.view === "overview" && [...S.lastEvents.keys()].length) scheduleRender(); }, 30000);
+applyTheme();
 initBackend().then(() => { render(); connect(); loadBattery(); loadAvail(); });
 setInterval(loadAvail, 60 * 1000);
 setInterval(loadBattery, 10 * 60 * 1000);

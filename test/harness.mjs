@@ -16,7 +16,8 @@ export async function shownDevicesExpr(base) {
   return `(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (${JSON.stringify(members)}[c.dataset.g.replace(/^g:/, "")] || 0), 0))`;
 }
 
-export async function startStack({ port = 5691, lan = false, demoEnv = {} } = {}) {
+// matterWs: start the helper without --demo, connected to that Matter server (e.g. one from startDemoServer)
+export async function startStack({ port = 5691, lan = false, demoEnv = {}, matterWs = null } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mv-test-"));
   const db = path.join(dir, "viewer-data.sqlite");
   const procs = [];
@@ -30,7 +31,7 @@ export async function startStack({ port = 5691, lan = false, demoEnv = {} } = {}
   });
   const stop = () => { procs.forEach(p => { p.removeAllListeners("exit"); p.kill(); }); fs.rmSync(dir, { recursive: true, force: true }); };
   try {
-    const helperOut = await run([path.join(APP, "matter-viewer-server.mjs"), "--demo", "--port", String(port), "--db", db,
+    const helperOut = await run([path.join(APP, "matter-viewer-server.mjs"), ...(matterWs ? ["--matter-ws", matterWs] : ["--demo"]), "--port", String(port), "--db", db,
       ...(lan ? ["--lan"] : [])], demoEnv, /ready →/);
     const password = helperOut().match(/shown only now\): (\S+)/)?.[1] || null;
     return { url: `http://localhost:${port}`, port, password, db, stop, log: helperOut };
@@ -39,3 +40,13 @@ export async function startStack({ port = 5691, lan = false, demoEnv = {} } = {}
 
 // first non-internal IPv4 address of this machine (to test access from "another device")
 export const lanAddress = () => Object.values(os.networkInterfaces()).flat().find(a => a && !a.internal && a.family === "IPv4")?.address || null;
+
+// The simulated Matter server on its own (what --demo starts). Resolves to { url, stop }.
+export function startDemoServer() {
+  const p = spawn(process.execPath, [path.join(APP, "demo", "matter-demo.mjs")], { env: { ...process.env, PORT: "0" }, stdio: ["ignore", "pipe", "inherit"] });
+  return new Promise((resolve, reject) => {
+    let out = "";
+    p.stdout.on("data", d => { out += d; const m = out.match(/ws:\/\/\S+/); if (m) resolve({ url: m[0], stop: () => p.kill() }); });
+    p.on("exit", c => reject(new Error("demo server exited with code " + c)));
+  });
+}
