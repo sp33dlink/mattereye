@@ -1,17 +1,17 @@
 # docker compose up -d   (Linux; see "Docker" in the README)
 services:
-  mattereye:
-    image: ghcr.io/sp33dlink/mattereye:latest   # or a fixed release, e.g. :0.1.0
+  threadwatch:
+    image: ghcr.io/sp33dlink/threadwatch:latest   # or a fixed release, e.g. :0.1.0
     # build: .                                  # to build from a clone of the repository instead
-    container_name: mattereye
+    container_name: threadwatch
     network_mode: host          # Matter needs mDNS and IPv6 on the home network
     restart: unless-stopped
     volumes:
-      - mattereye-data:/data    # controller identity + database: back this up, never delete it
+      - threadwatch-data:/data    # controller identity + database: back this up, never delete it
     # Starts its own Matter server and allows access from phones on the home network.
     # To use a Matter server that is already running instead:
     #   command: ["--matter-ws", "ws://127.0.0.1:5580/ws", "--lan"]
     command: ["--matter", "--lan"]
 
 volumes:
-  mattereye-data:
+  threadwatch-data:

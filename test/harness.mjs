@@ -6,8 +6,8 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-// MATTEREYE_DIR=dist tests the release build (npm run build) instead of the source
-const APP = path.resolve(ROOT, process.env.MATTEREYE_DIR || ".");
+// THREADWATCH_DIR=dist tests the release build (npm run build) instead of the source
+const APP = path.resolve(ROOT, process.env.THREADWATCH_DIR || ".");
 
 // Page expression: devices on the dashboard (device cards plus the members of group cards)
 export async function shownDevicesExpr(base) {

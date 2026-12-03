@@ -17,7 +17,7 @@ async function open(width, height, opts) {
   await page.goto(stack.url + "/");
   await page.waitFor(`${await shownDevicesExpr(stack.url)} >= 13`);
   await pause(1500);                                    // history, battery and availability data
-  // the screenshots show MatterEye as it looks with real devices
+  // the screenshots show Threadwatch as it looks with real devices
   await page.eval(`document.head.insertAdjacentHTML("beforeend", "<style>#demochip{display:none!important}</style>"); 0`);
   return page;
 }

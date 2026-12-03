@@ -2,7 +2,7 @@ import { S } from "./state.js";
 import { toast } from "./layers.js";
 
 /* ============================================================
-   MatterEye — a local UI for the Open Home Foundation
+   Threadwatch — a local UI for the Open Home Foundation
    Matter(.js) Server WebSocket API (default ws://localhost:5580/ws)
    ============================================================ */
 

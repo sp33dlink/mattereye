@@ -35,7 +35,7 @@ try {
   const html = await buildPage();
   if (html.split("<script>").length !== 2) throw new Error("expected exactly one inline script in the built page");
   fs.writeFileSync(path.join(out, "index.html"), html
-    .replace("<title>MatterEye</title>", "<title>MatterEye demo</title>")
+    .replace("<title>Threadwatch</title>", "<title>Threadwatch demo</title>")
     .replace("<script>", () => `<script src="demo-data.js"></script><script src="devices.js"></script><script src="backend.js"></script><script>`));
   fs.writeFileSync(path.join(out, "devices.js"), await minifyScript("demo/devices.js"));
   fs.writeFileSync(path.join(out, "backend.js"), await minifyScript("demo/web/backend.js"));

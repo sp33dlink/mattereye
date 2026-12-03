@@ -1,12 +1,12 @@
-# MatterEye
+# Threadwatch
 
-**See what your Matter devices are really doing.** Which battery dies next, which Thread link is weak, which sensor dropped offline three times last night. MatterEye is a local dashboard that answers this and records it over time, without a cloud and without moving your devices out of the app they are set up in.
+**See what your Matter devices are really doing.** Which battery dies next, which Thread link is weak, which sensor dropped offline three times last night. Threadwatch is a local dashboard that answers this and records it over time, without a cloud and without moving your devices out of the app they are set up in.
 
-**[Try the live demo →](https://sp33dlink.github.io/mattereye/)** It runs entirely in your browser with simulated devices.
+**[Try the live demo →](https://sp33dlink.github.io/threadwatch/)** It runs entirely in your browser with simulated devices.
 
 ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png)
 
-Smart-home apps tell you whether a light is on. MatterEye joins your devices as an **additional Matter controller** (Matter calls this *multi-admin*), so everything keeps working in your existing app, and watches them from a computer on your home network. Everything it records stays on that computer.
+Smart-home apps tell you whether a light is on. Threadwatch joins your devices as an **additional Matter controller** (Matter calls this *multi-admin*), so everything keeps working in your existing app, and watches them from a computer on your home network. Everything it records stays on that computer.
 
 ## Features
 
@@ -17,7 +17,7 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 - **Outage tracking.** When a device went offline, for how long, and how often it dropped in the last week.
 - **Focused filters.** *Offline*, *Battery warnings* (low, running out within a month, or draining much faster than the previous battery; shortest time left first) and *Weak connection* (worst first) show just what matters for each problem.
 - **Control.** Lights, plugs, blinds, thermostats and locks, plus groups. A color wheel with white tones and color presets, which can give every light in a group its own color. Switches only flip once the device has confirmed the command, with a timeout you can set globally or per device.
-- **Your layout.** Rooms, groups, names, icons and device types, sorted by drag and drop. All of it is stored by MatterEye only, nothing is written to the devices.
+- **Your layout.** Rooms, groups, names, icons and device types, sorted by drag and drop. All of it is stored by Threadwatch only, nothing is written to the devices.
 - **On your phone.** Optional access from other devices on your home network, protected by a password.
 - **Small.** One HTML file and one Node.js script, using only Node's built-in modules and its built-in SQLite. No build step.
 
@@ -31,12 +31,12 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 ## How it works
 
 ```
- browser / phone ──► MatterEye helper (:5581) ──► Matter server (:5580, local only) ──► your devices
+ browser / phone ──► Threadwatch helper (:5581) ──► Matter server (:5580, local only) ──► your devices
                      settings, history,           controller identity,                  (Thread via your
                      offline log (SQLite)         subscriptions                          border router, or Wi-Fi)
 ```
 
-- The **Matter server** is the [Open Home Foundation Matter Server](https://github.com/matter-js/matterjs-server) (built on [matter.js](https://github.com/matter-js/matter.js)). It holds the controller identity and keeps a live subscription to every device. MatterEye can start it for you, or use one you already run.
+- The **Matter server** is the [Open Home Foundation Matter Server](https://github.com/matter-js/matterjs-server) (built on [matter.js](https://github.com/matter-js/matter.js)). It holds the controller identity and keeps a live subscription to every device. Threadwatch can start it for you, or use one you already run.
 - The **helper** (`matter-viewer-server.mjs`) serves the page, passes its WebSocket through to the Matter server, and records history, outages and battery levels in `viewer-data.sqlite`.
 - The **page** ([`web/`](web)) is the whole user interface: plain HTML, CSS and JavaScript modules, no framework. Releases bundle it into one minified `matter-viewer.html`.
 
@@ -52,11 +52,11 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 
 ### Try it first: demo mode
 
-The quickest way is the [live demo](https://sp33dlink.github.io/mattereye/) in your browser. To run the demo on your own computer (no devices needed, nothing real is touched):
+The quickest way is the [live demo](https://sp33dlink.github.io/threadwatch/) in your browser. To run the demo on your own computer (no devices needed, nothing real is touched):
 
 ```bash
-git clone https://github.com/sp33dlink/mattereye.git
-cd mattereye
+git clone https://github.com/sp33dlink/threadwatch.git
+cd threadwatch
 node matter-viewer-server.mjs --demo
 ```
 
@@ -65,18 +65,18 @@ Open http://localhost:5581. You get 13 simulated devices with a week of history,
 ### Option 1: with its own Matter server (Node.js)
 
 ```bash
-git clone https://github.com/sp33dlink/mattereye.git
-cd mattereye
+git clone https://github.com/sp33dlink/threadwatch.git
+cd threadwatch
 node matter-viewer-server.mjs --matter
 ```
 
 Open http://localhost:5581. The first start downloads the Matter server through `npx`. Its controller identity is stored in `./data`.
 
-Instead of cloning, you can download `mattereye-<version>.tar.gz` from the [releases](https://github.com/sp33dlink/mattereye/releases): the same program, minified, started the same way.
+Instead of cloning, you can download `threadwatch-<version>.tar.gz` from the [releases](https://github.com/sp33dlink/threadwatch/releases): the same program, minified, started the same way.
 
 ### Option 2: with a Matter server you already run
 
-MatterEye works with any Matter server that speaks the python-matter-server WebSocket API, for example a standalone Open Home Foundation Matter Server or the one inside Home Assistant (its port 5580 must be reachable from the computer running MatterEye):
+Threadwatch works with any Matter server that speaks the python-matter-server WebSocket API, for example a standalone Open Home Foundation Matter Server or the one inside Home Assistant (its port 5580 must be reachable from the computer running Threadwatch):
 
 ```bash
 node matter-viewer-server.mjs --matter-ws ws://192.168.1.20:5580/ws
@@ -86,24 +86,24 @@ You then see the devices that server already controls, and **Add devices** pairs
 
 ### Option 3: Docker (Linux)
 
-No Node.js and no download of the source needed: every release is published as a ready-made image, [`ghcr.io/sp33dlink/mattereye`](https://github.com/sp33dlink/mattereye/pkgs/container/mattereye), for 64-bit PCs and ARM boards such as the Raspberry Pi. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts. On macOS and Windows, use Node.js instead.
+No Node.js and no download of the source needed: every release is published as a ready-made image, [`ghcr.io/sp33dlink/threadwatch`](https://github.com/sp33dlink/threadwatch/pkgs/container/threadwatch), for 64-bit PCs and ARM boards such as the Raspberry Pi. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts. On macOS and Windows, use Node.js instead.
 
 Try it first with the demo devices:
 
 ```bash
-docker run --rm --network host ghcr.io/sp33dlink/mattereye --demo
+docker run --rm --network host ghcr.io/sp33dlink/threadwatch --demo
 ```
 
 To run it for real, start it once with Docker:
 
 ```bash
-docker run -d --name mattereye --network host --restart unless-stopped -v mattereye-data:/data ghcr.io/sp33dlink/mattereye
+docker run -d --name threadwatch --network host --restart unless-stopped -v threadwatch-data:/data ghcr.io/sp33dlink/threadwatch
 ```
 
 Or use Docker Compose with the [`compose.yaml`](compose.yaml) from this repository:
 
 ```bash
-mkdir mattereye && cd mattereye && curl -fsSLO https://raw.githubusercontent.com/sp33dlink/mattereye/main/compose.yaml
+mkdir threadwatch && cd threadwatch && curl -fsSLO https://raw.githubusercontent.com/sp33dlink/threadwatch/main/compose.yaml
 ```
 
 ```bash
@@ -113,21 +113,22 @@ docker compose up -d
 Either way it starts its own Matter server and allows access from phones on your home network (`--matter --lan`). Then read the password for other devices from the log (it is shown only on the first start) and open `http://<this computer>:5581`:
 
 ```bash
-docker logs mattereye
+docker logs threadwatch
 ```
 
-- **Your data:** the controller identity and the database live in the `mattereye-data` volume. Back it up; see [Your data](#your-data).
-- **An existing Matter server:** add your own options after the image name, which replaces the default `--matter --lan`, e.g. `… ghcr.io/sp33dlink/mattereye --matter-ws ws://127.0.0.1:5580/ws --lan`. With Compose, change `command:`.
-- **Updating:** `docker compose pull && docker compose up -d`, or `docker pull ghcr.io/sp33dlink/mattereye` and recreate the container. The volume keeps your data.
-- **A fixed version:** use a release tag such as `ghcr.io/sp33dlink/mattereye:0.1.0` instead of `latest`.
-- **Building it yourself:** in a clone of this repository, `docker build -t mattereye .`
+- **Your data:** the controller identity and the database live in the `threadwatch-data` volume. Back it up; see [Your data](#your-data).
+- **An existing Matter server:** add your own options after the image name, which replaces the default `--matter --lan`, e.g. `… ghcr.io/sp33dlink/threadwatch --matter-ws ws://127.0.0.1:5580/ws --lan`. With Compose, change `command:`.
+- **Updating:** `docker compose pull && docker compose up -d`, or `docker pull ghcr.io/sp33dlink/threadwatch` and recreate the container. The volume keeps your data.
+- **Coming from MatterEye** (the old name): your data is in the old volume, `mattereye-data` (with Compose: `mattereye_mattereye-data`). Keep using it, e.g. `-v mattereye-data:/data`, or copy it into the new one. A new, empty volume means a new controller, and every device has to be shared again.
+- **A fixed version:** use a release tag such as `ghcr.io/sp33dlink/threadwatch:0.1.0` instead of `latest`.
+- **Building it yourself:** in a clone of this repository, `docker build -t threadwatch .`
 
 ### Adding devices
 
 1. In the app your device is set up in, open the device's settings and share it with another Matter app. The option is called something like *Linked Matter apps & services*, *Turn on pairing mode* or *Connected services*. The app shows a pairing code.
-2. In MatterEye click **Add devices** and paste the code. You can paste several codes, one per line. Codes expire after a few minutes.
+2. In Threadwatch click **Add devices** and paste the code. You can paste several codes, one per line. Codes expire after a few minutes.
 
-The device stays in its original app. To remove MatterEye from a device later, remove it from that device's list of linked apps in the original app.
+The device stays in its original app. To remove Threadwatch from a device later, remove it from that device's list of linked apps in the original app.
 
 ## Phone and tablet access
 
@@ -135,7 +136,7 @@ The device stays in its original app. To remove MatterEye from a device later, r
 node matter-viewer-server.mjs --matter --lan
 ```
 
-With `--lan` the helper also listens on your home network. Other devices open `http://<hostname>.local:5581` (the address is printed at startup) and log in with a password. The password is generated on the first `--lan` start and printed **once**. Only a hash of it is stored. `--reset-password` creates a new one and logs out every device. The computer running MatterEye never needs the password.
+With `--lan` the helper also listens on your home network. Other devices open `http://<hostname>.local:5581` (the address is printed at startup) and log in with a password. The password is generated on the first `--lan` start and printed **once**. Only a hash of it is stored. `--reset-password` creates a new one and logs out every device. The computer running Threadwatch never needs the password.
 
 Use this on your home network only. The connection is plain HTTP; never forward the port to the internet. See [SECURITY.md](SECURITY.md).
 
@@ -149,28 +150,28 @@ Use this on your home network only. The connection is plain HTTP; never forward 
 | `--demo` | | off | Simulated devices and a throwaway database (or `--db FILE`, filled with demo data if it doesn't exist). |
 | `--iface NAME` | `IFACE` | see below | Network interface the Matter server uses (with `--matter`). |
 | `--storage DIR` | `MATTER_STORAGE` | `./data` | Where the Matter server keeps the controller identity (with `--matter`). |
-| `--db FILE` | `VIEWER_DB` | `./viewer-data.sqlite` | MatterEye's database. |
+| `--db FILE` | `VIEWER_DB` | `./viewer-data.sqlite` | Threadwatch's database. |
 | `--keep-days N` | | `365` | Default history length (also adjustable in Settings). |
 | `--lan` | | off | Also listen on the home network, with password login. |
 | `--reset-password` | | | With `--lan`: create a new password and log out all devices. |
 | `--offline-grace S` | | `180` | Seconds after (re)connecting before still-unreachable devices count as offline. A freshly started Matter server needs a while to reach every device. |
 
-**`--iface`**: by default MatterEye passes the interface that carries the default route, i.e. the one your home network is on. It reads this from `/proc/net/route` on Linux and from `route get default` on macOS and BSD. On Windows, or if detection fails, the Matter server chooses itself. Set it when the computer has several networks (Ethernet and Wi-Fi, a VPN, container bridges) and your devices are on a different one than the default route. List the interfaces with `ip -br addr` (Linux), `ifconfig` (macOS) or `ipconfig` (Windows).
+**`--iface`**: by default Threadwatch passes the interface that carries the default route, i.e. the one your home network is on. It reads this from `/proc/net/route` on Linux and from `route get default` on macOS and BSD. On Windows, or if detection fails, the Matter server chooses itself. Set it when the computer has several networks (Ethernet and Wi-Fi, a VPN, container bridges) and your devices are on a different one than the default route. List the interfaces with `ip -br addr` (Linux), `ifconfig` (macOS) or `ipconfig` (Windows).
 
 ## Your data
 
 | Path | What | |
 |---|---|---|
-| `data/` | The Matter controller identity (fabric keys). | **Back it up, never delete it.** Without it MatterEye can no longer reach your devices and every device has to be shared again. |
+| `data/` | The Matter controller identity (fabric keys). | **Back it up, never delete it.** Without it Threadwatch can no longer reach your devices and every device has to be shared again. |
 | `viewer-data.sqlite` | Rooms, groups, names, history, outage log, battery data. | A backup copy is written automatically before each database upgrade. |
 
-MatterEye itself never contacts the internet. The Matter server downloads device certificates and firmware update information from the Connectivity Standards Alliance's public ledger.
+Threadwatch itself never contacts the internet. The Matter server downloads device certificates and firmware update information from the Connectivity Standards Alliance's public ledger.
 
-To record around the clock, MatterEye has to keep running. Run it on an always-on machine, use Docker's restart policy, or keep the computer from sleeping.
+To record around the clock, Threadwatch has to keep running. Run it on an always-on machine, use Docker's restart policy, or keep the computer from sleeping.
 
 ## Development
 
-MatterEye runs straight from the source: the helper serves the page's modules from [`web/`](web) as they are, so a change shows after a reload. Demo mode (`npm run demo`) lets you work without touching real devices. The simulated devices live in [`demo/`](demo).
+Threadwatch runs straight from the source: the helper serves the page's modules from [`web/`](web) as they are, so a change shows after a reload. Demo mode (`npm run demo`) lets you work without touching real devices. The simulated devices live in [`demo/`](demo).
 
 The page is split into modules by topic in [`web/js/`](web/js) (`battery.js`, `color.js`, `graph.js`, …), started by `main.js`. The helper is one file, [`matter-viewer-server.mjs`](matter-viewer-server.mjs), with no npm dependencies.
 
@@ -181,15 +182,15 @@ npm run build   # release build in dist/
 ```
 
 - **Unit tests** ([`test/unit/`](test/unit)) check the page's logic (64-bit JSON, color conversion, battery warnings, …) with `node --test`.
-- **The smoke test** ([`test/smoke.mjs`](test/smoke.mjs)) starts the helper in demo mode on a test port, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`). `MATTEREYE_DIR=dist` runs it against the release build.
+- **The smoke test** ([`test/smoke.mjs`](test/smoke.mjs)) starts the helper in demo mode on a test port, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`). `THREADWATCH_DIR=dist` runs it against the release build.
 - **The release build** ([`scripts/build.mjs`](scripts/build.mjs)) bundles the page into one `matter-viewer.html` and minifies it, the helper and the demo, without comments. CI runs all checks against it too; every release tag attaches it to the GitHub release and builds the Docker image from it.
 
-To try a change next to a running MatterEye, use another port: `node matter-viewer-server.mjs --demo --port 5591`.
+To try a change next to a running Threadwatch, use another port: `node matter-viewer-server.mjs --demo --port 5591`.
 
-The [live demo](https://sp33dlink.github.io/mattereye/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. To check it before a release, `npm run demo:web` builds it and serves it at http://localhost:5592/mattereye/, the same way GitHub Pages does. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
+The [live demo](https://sp33dlink.github.io/threadwatch/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. To check it before a release, `npm run demo:web` builds it and serves it at http://localhost:5592/threadwatch/, the same way GitHub Pages does. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 
 [MIT](LICENSE)
 
-Matter is a trademark of the Connectivity Standards Alliance. MatterEye is an independent project and is not affiliated with or endorsed by the Connectivity Standards Alliance, the Open Home Foundation or any ecosystem vendor.
+Matter is a trademark of the Connectivity Standards Alliance; Thread is a trademark of the Thread Group. Threadwatch is an independent project and is not affiliated with or endorsed by the Connectivity Standards Alliance, the Thread Group, the Open Home Foundation or any ecosystem vendor.

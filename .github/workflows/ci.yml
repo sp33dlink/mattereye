@@ -33,7 +33,7 @@ jobs:
       - name: The same checks against the release build
         run: node test/smoke.mjs
         env:
-          MATTEREYE_DIR: dist
+          THREADWATCH_DIR: dist
       - name: Demo site builds
         run: node demo/build-site.mjs $RUNNER_TEMP/site
 
@@ -42,10 +42,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - run: docker build -t mattereye:ci .
+      - run: docker build -t threadwatch:ci .
       - name: Helper starts in the container
         run: |
-          docker run -d --name mv --network host mattereye:ci --port 5599
+          docker run -d --name mv --network host threadwatch:ci --port 5599
           for i in $(seq 1 20); do curl -fs http://127.0.0.1:5599/api/status && break; sleep 1; done
           curl -fs http://127.0.0.1:5599/api/status
           docker rm -f mv

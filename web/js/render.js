@@ -51,7 +51,7 @@ function connHtml() {
     <h2>${S.status === "connecting" ? "Connecting to the Matter server…" : "Not connected"}</h2>
     <p class="muted">This page talks to a Matter server (python-matter-server compatible WebSocket API). Start one together with the viewer:</p>
     <pre class="mono" style="background:var(--panel2);padding:10px;border-radius:8px;white-space:pre-wrap">node matter-viewer-server.mjs --matter</pre>
-    <p class="muted">No devices yet? Try MatterEye with simulated ones: <span class="mono">node matter-viewer-server.mjs --demo</span></p>
+    <p class="muted">No devices yet? Try Threadwatch with simulated ones: <span class="mono">node matter-viewer-server.mjs --demo</span></p>
     <p class="muted">Or enter the address of a Matter server that is already running:</p>
     <div class="row" style="margin-top:12px">
       <input class="txt" id="wsurl" style="flex:1;min-width:240px" value="${esc(defaultWsUrl())}">

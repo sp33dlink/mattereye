@@ -1,6 +1,6 @@
 # Security
 
-MatterEye controls real devices in your home, including locks. It is built for **one home network** and assumes that network is trusted.
+Threadwatch controls real devices in your home, including locks. It is built for **one home network** and assumes that network is trusted.
 
 ## What is protected
 
@@ -17,7 +17,7 @@ MatterEye controls real devices in your home, including locks. It is built for *
 
 - **The connection is plain HTTP.** Anyone who can read traffic on your network can read the password while it is being entered, and the session cookie. Use `--lan` only on a network you trust, such as a WPA2/WPA3 home Wi-Fi without guests.
 - **Never forward port 5581 (or 5580) to the internet.** For remote access, use a VPN into your home network.
-- Anyone with access to the computer running MatterEye can use the dashboard without a password and can read `data/`, which holds the Matter controller's private keys.
+- Anyone with access to the computer running Threadwatch can use the dashboard without a password and can read `data/`, which holds the Matter controller's private keys.
 
 ## Reporting a vulnerability
 
