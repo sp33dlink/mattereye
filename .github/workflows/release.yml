@@ -1,6 +1,7 @@
-name: Release image
+name: Release
 
-# Pushing a tag like v0.1.0 publishes ghcr.io/<owner>/<repo>:0.1.0 and :latest (amd64 + arm64).
+# Pushing a tag like v0.1.0 publishes ghcr.io/<owner>/<repo>:0.1.0 and :latest (amd64 + arm64)
+# and attaches the release build (minified page and helper, runs on Node alone) to the GitHub release.
 on:
   push:
     tags: ["v*"]
@@ -35,3 +36,26 @@ jobs:
           push: true
           tags: ${{ steps.meta.outputs.tags }}
           labels: ${{ steps.meta.outputs.labels }}
+
+  bundle:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: lts/*
+      - run: npm ci --no-audit --no-fund
+      - name: Release build
+        run: |
+          name="mattereye-${GITHUB_REF_NAME#v}"
+          node scripts/build.mjs "$RUNNER_TEMP/$name"
+          tar -czf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP" "$name"
+          echo "ARCHIVE=$RUNNER_TEMP/$name.tar.gz" >> "$GITHUB_ENV"
+      - name: Attach to the GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1 || gh release create "$GITHUB_REF_NAME" --verify-tag --title "$GITHUB_REF_NAME" --generate-notes
+          gh release upload "$GITHUB_REF_NAME" "$ARCHIVE" --clobber

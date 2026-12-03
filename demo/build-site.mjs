@@ -1,6 +1,6 @@
 // Builds the browser-only demo for GitHub Pages: node demo/build-site.mjs [outdir, default site/]
 // Starts the helper in demo mode, records its answers and the demo database, and writes a static site:
-//   index.html     matter-viewer.html with the demo scripts loaded before the page's own script
+//   index.html     the release build of the page (scripts/build.mjs) with the demo scripts loaded before its own script
 //   devices.js     the simulated devices (stand-in for the Matter server's WebSocket)
 //   backend.js     stand-in for the helper's api/*
 //   demo-data.js   the recorded answers (timestamps are moved to the present when the page loads)
@@ -9,6 +9,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { DatabaseSync } from "node:sqlite";
 import { startStack } from "../test/harness.mjs";
+import { buildPage, minifyScript } from "../scripts/build.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const out = path.resolve(process.argv[2] || path.join(ROOT, "site"));
@@ -31,13 +32,13 @@ try {
 
   fs.rmSync(out, { recursive: true, force: true });
   fs.mkdirSync(out, { recursive: true });
-  const html = fs.readFileSync(path.join(ROOT, "matter-viewer.html"), "utf8");
-  if (!html.includes("\n<script>\n\"use strict\";")) throw new Error("page script not found in matter-viewer.html");
+  const html = await buildPage();
+  if (html.split("<script>").length !== 2) throw new Error("expected exactly one inline script in the built page");
   fs.writeFileSync(path.join(out, "index.html"), html
     .replace("<title>MatterEye</title>", "<title>MatterEye demo</title>")
-    .replace("\n<script>\n\"use strict\";", `\n<script src="demo-data.js"></script>\n<script src="devices.js"></script>\n<script src="backend.js"></script>\n<script>\n"use strict";`));
-  fs.copyFileSync(path.join(ROOT, "demo/devices.js"), path.join(out, "devices.js"));
-  fs.copyFileSync(path.join(ROOT, "demo/web/backend.js"), path.join(out, "backend.js"));
+    .replace("<script>", () => `<script src="demo-data.js"></script><script src="devices.js"></script><script src="backend.js"></script><script>`));
+  fs.writeFileSync(path.join(out, "devices.js"), await minifyScript("demo/devices.js"));
+  fs.writeFileSync(path.join(out, "backend.js"), await minifyScript("demo/web/backend.js"));
   fs.writeFileSync(path.join(out, "demo-data.js"), `window.DEMO_DATA = ${JSON.stringify(data)};\n`);
   fs.writeFileSync(path.join(out, ".nojekyll"), "");
   console.log(`demo site in ${out} (${samples.length} samples, ${events.length} events)`);

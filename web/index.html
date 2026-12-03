@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>MatterEye</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z' fill='white' stroke='%232f6fed' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%232f6fed'/%3E%3Ccircle cx='12' cy='12' r='1.6' fill='white'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<header>
+  <div class="brand"><svg class="logo" id="cdot" viewBox="0 0 24 24" role="img" aria-label="Connecting"><g class="eye"><path class="lid" d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle class="iris" cx="12" cy="12" r="4"/><circle class="pupil" cx="12" cy="12" r="1.6"/></g></svg><span>Matter<b>Eye</b></span></div>
+  <div class="tabs" id="tabs">
+    <button data-act="view" data-v="overview">Dashboard</button>
+    <button data-act="view" data-v="thread">Thread</button>
+  </div>
+  <div class="spacer"></div>
+  <button class="chip demochip small" id="demochip" data-act="demoinfo" style="display:none" title="Simulated devices">Demo</button>
+  <button class="chip warnchip small" id="histchip" data-act="histinfo" style="display:none">History off</button>
+  <span class="muted small" id="cinfo"></span>
+  <button class="btn addbtn" data-act="add" title="Add devices"><svg class="i" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg><span>Add devices</span></button>
+  <button class="iconbtn" title="Settings" data-act="settings"><svg class="i" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 0 0 .3 1.8l.1.1a2 2 0 1 1-2.8 2.8l-.1-.1a1.7 1.7 0 0 0-1.8-.3 1.7 1.7 0 0 0-1 1.5V21a2 2 0 1 1-4 0v-.1a1.7 1.7 0 0 0-1.1-1.5 1.7 1.7 0 0 0-1.8.3l-.1.1a2 2 0 1 1-2.8-2.8l.1-.1a1.7 1.7 0 0 0 .3-1.8 1.7 1.7 0 0 0-1.5-1H3a2 2 0 1 1 0-4h.1a1.7 1.7 0 0 0 1.5-1.1 1.7 1.7 0 0 0-.3-1.8l-.1-.1a2 2 0 1 1 2.8-2.8l.1.1a1.7 1.7 0 0 0 1.8.3H9a1.7 1.7 0 0 0 1-1.5V3a2 2 0 1 1 4 0v.1a1.7 1.7 0 0 0 1 1.5 1.7 1.7 0 0 0 1.8-.3l.1-.1a2 2 0 1 1 2.8 2.8l-.1.1a1.7 1.7 0 0 0-.3 1.8V9a1.7 1.7 0 0 0 1.5 1H21a2 2 0 1 1 0 4h-.1a1.7 1.7 0 0 0-1.5 1z"/></svg></button>
+</header>
+<main id="main"></main>
+<div class="scrim" id="scrim" data-act="close"></div>
+<aside class="drawer" id="drawer"></aside>
+<div class="modal" id="modal"></div>
+<div class="toasts" id="toasts"></div>
+<div id="battip"></div>
+<!-- battery number backing (batterySvg): blur + sharp alpha threshold fills the holes in 0/6/8/9 and the gaps between digits -->
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><filter id="batGoo" x="-20%" y="-40%" width="140%" height="180%">
+  <feGaussianBlur stdDeviation="1.2"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 12 -6"/></filter></svg>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

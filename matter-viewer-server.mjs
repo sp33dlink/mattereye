@@ -1,14 +1,15 @@
 #!/usr/bin/env node
 // MatterEye companion server
 // --------------------------------
-// Zero dependencies (Node 22.13+ / 24 / 26). Keep this file next to matter-viewer.html.
+// Zero dependencies (Node 22.13+ / 24 / 26). Serves the page from web/ (a checkout) or matter-viewer.html
+// (a release build: npm run build), whichever sits next to this file.
 //
 //   node matter-viewer-server.mjs            # viewer at http://localhost:5581
 //   node matter-viewer-server.mjs --matter   # also starts the Matter server for you
 //   node matter-viewer-server.mjs --demo     # simulated devices, nothing real is touched
 //
 // What it does:
-//   * serves matter-viewer.html on http://127.0.0.1:5581 (this computer only; with --lan also on the home network)
+//   * serves the viewer page on http://127.0.0.1:5581 (this computer only; with --lan also on the home network)
 //   * passes the page's WebSocket through to the Matter server (/ws), which itself stays on this computer
 //   * stores rooms, groups, names and hidden endpoints in viewer-data.sqlite
 //   * records history for the values you switch on in the viewer (only when a value changes)
@@ -39,6 +40,7 @@ import os from "node:os";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import zlib from "node:zlib";
 import { spawn, execFileSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 
@@ -46,6 +48,22 @@ process.removeAllListeners("warning"); // silence the sqlite "experimental" note
 const { DatabaseSync } = await import("node:sqlite");
 
 const DIR = path.dirname(fileURLToPath(import.meta.url));
+// The page: one built file in a release, the web/ folder (ES modules, no build step) in a checkout
+const BUILT_PAGE = path.join(DIR, "matter-viewer.html"), WEB = path.join(DIR, "web");
+const TYPES = { ".html": "text/html; charset=utf-8", ".css": "text/css; charset=utf-8", ".js": "text/javascript; charset=utf-8" };
+function pageFile(p) {
+  if (p === "/" || p === "/matter-viewer.html") return fs.existsSync(BUILT_PAGE) ? BUILT_PAGE : path.join(WEB, "index.html");
+  if (/^\/(style\.css|js\/[a-z0-9-]+\.js)$/.test(p) && !fs.existsSync(BUILT_PAGE)) return path.join(WEB, p.slice(1));
+  return null;
+}
+function sendFile(req, res, file) {
+  let body;
+  try { body = fs.readFileSync(file); } catch (e) { res.writeHead(404); return res.end(); }
+  const head = { "content-type": TYPES[path.extname(file)], "cache-control": "no-store" };
+  if (/\bgzip\b/.test(req.headers["accept-encoding"] || "")) { body = zlib.gzipSync(body); head["content-encoding"] = "gzip"; head.vary = "accept-encoding"; }
+  res.writeHead(200, head);
+  res.end(body);
+}
 const argv = process.argv.slice(2);
 const arg = (name, def) => { const i = argv.indexOf("--" + name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def; };
 const flag = name => argv.includes("--" + name);
@@ -475,10 +493,9 @@ const server = http.createServer(async (req, res) => {
     return json(res, 401, { error: "login required" });
   }
   try {
-    if (req.method === "GET" && (url.pathname === "/" || url.pathname === "/matter-viewer.html")) {
-      const html = fs.readFileSync(path.join(DIR, "matter-viewer.html"));
-      res.writeHead(200, { "content-type": "text/html; charset=utf-8", "cache-control": "no-store" });
-      return res.end(html);
+    if (req.method === "GET") {
+      const file = pageFile(url.pathname);
+      if (file) return sendFile(req, res, file);
     }
     if (url.pathname === "/api/status") {
       const count = db.prepare("SELECT count(*) AS c FROM samples").get().c;

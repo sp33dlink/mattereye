@@ -1,6 +1,14 @@
 # MatterEye: viewer + companion server, optionally with the Open Home Foundation Matter server.
 # Needs host networking (Matter uses mDNS and IPv6 link-local addresses), so it runs on Linux hosts.
 #   docker compose up -d          (see compose.yaml)
+# Stage 1: the release build (minified page and helper). Its output runs on any platform, so it builds natively.
+FROM --platform=$BUILDPLATFORM node:24-slim AS build
+WORKDIR /src
+COPY package.json package-lock.json ./
+RUN npm ci --no-audit --no-fund
+COPY . .
+RUN node scripts/build.mjs /dist
+
 FROM node:24-slim
 
 WORKDIR /app
@@ -9,8 +17,7 @@ ARG MATTER_SERVER_VERSION=1.6.1
 RUN npm install --omit=dev --no-audit --no-fund "matter-server@${MATTER_SERVER_VERSION}" \
  && npm cache clean --force
 
-COPY matter-viewer.html matter-viewer-server.mjs ./
-COPY demo/ ./demo/
+COPY --from=build /dist/ ./
 
 # Everything that must survive an update lives in /data:
 #   /data/matter               controller identity (fabric keys) of the Matter server

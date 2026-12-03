@@ -1,0 +1,28 @@
+import { initBackend } from "./prefs.js";
+import "./json.js";
+import { S } from "./state.js";
+import { connect } from "./ws.js";
+import "./model.js";
+import "./link.js";
+import "./status.js";
+import { loadAvail } from "./offline.js";
+import { loadBattery } from "./battery.js";
+import "./describe.js";
+import "./icons.js";
+import { render, scheduleRender } from "./render.js";
+import "./drawer.js";
+import "./graph.js";
+import "./commands.js";
+import "./events.js";
+import "./layers.js";
+import "./rooms.js";
+import "./chart.js";
+import "./color.js";
+import "./tips.js";
+import "./editor.js";
+import "./order.js";
+
+setInterval(() => { if (S.view === "overview" && [...S.lastEvents.keys()].length) scheduleRender(); }, 30000);
+initBackend().then(() => { render(); connect(); loadBattery(); loadAvail(); });
+setInterval(loadAvail, 60 * 1000);
+setInterval(loadBattery, 10 * 60 * 1000);

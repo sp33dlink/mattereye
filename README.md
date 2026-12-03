@@ -38,7 +38,7 @@ Smart-home apps tell you whether a light is on. MatterEye joins your devices as 
 
 - The **Matter server** is the [Open Home Foundation Matter Server](https://github.com/matter-js/matterjs-server) (built on [matter.js](https://github.com/matter-js/matter.js)). It holds the controller identity and keeps a live subscription to every device. MatterEye can start it for you, or use one you already run.
 - The **helper** (`matter-viewer-server.mjs`) serves the page, passes its WebSocket through to the Matter server, and records history, outages and battery levels in `viewer-data.sqlite`.
-- The **page** (`matter-viewer.html`) is the whole user interface.
+- The **page** ([`web/`](web)) is the whole user interface: plain HTML, CSS and JavaScript modules, no framework. Releases bundle it into one minified `matter-viewer.html`.
 
 ## Requirements
 
@@ -71,6 +71,8 @@ node matter-viewer-server.mjs --matter
 ```
 
 Open http://localhost:5581. The first start downloads the Matter server through `npx`. Its controller identity is stored in `./data`.
+
+Instead of cloning, you can download `mattereye-<version>.tar.gz` from the [releases](https://github.com/sp33dlink/mattereye/releases): the same program, minified, started the same way.
 
 ### Option 2: with a Matter server you already run
 
@@ -168,13 +170,19 @@ To record around the clock, MatterEye has to keep running. Run it on an always-o
 
 ## Development
 
-No dependencies to install. Demo mode (`npm run demo`) lets you work without touching real devices. The simulated devices live in [`demo/`](demo).
+MatterEye runs straight from the source: the helper serves the page's modules from [`web/`](web) as they are, so a change shows after a reload. Demo mode (`npm run demo`) lets you work without touching real devices. The simulated devices live in [`demo/`](demo).
+
+The page is split into modules by topic in [`web/js/`](web/js) (`battery.js`, `color.js`, `graph.js`, …), started by `main.js`. The helper is one file, [`matter-viewer-server.mjs`](matter-viewer-server.mjs), with no npm dependencies.
 
 ```bash
-npm test
+npm install     # esbuild, for the release build only
+npm test        # unit tests, then the smoke test
+npm run build   # release build in dist/
 ```
 
-This runs [`test/smoke.mjs`](test/smoke.mjs): it starts the helper in demo mode on a test port, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`).
+- **Unit tests** ([`test/unit/`](test/unit)) check the page's logic (64-bit JSON, color conversion, battery warnings, …) with `node --test`.
+- **The smoke test** ([`test/smoke.mjs`](test/smoke.mjs)) starts the helper in demo mode on a test port, checks the API and the access rules, and loads the page in headless Chrome (found automatically, or set `CHROME=/path/to/chrome`). `MATTEREYE_DIR=dist` runs it against the release build.
+- **The release build** ([`scripts/build.mjs`](scripts/build.mjs)) bundles the page into one `matter-viewer.html` and minifies it, the helper and the demo, without comments. CI runs all checks against it too; every release tag attaches it to the GitHub release and builds the Docker image from it.
 
 To try a change next to a running MatterEye, use another port: `node matter-viewer-server.mjs --demo --port 5591`.
 

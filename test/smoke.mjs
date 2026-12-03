@@ -3,7 +3,7 @@
 //                                   SKIP_BROWSER=1 to skip it)
 import net from "node:net";
 import http from "node:http";
-import { startStack, lanAddress } from "./harness.mjs";
+import { startStack, lanAddress, shownDevicesExpr } from "./harness.mjs";
 import { launch, findChrome } from "./cdp.mjs";
 
 let failures = 0;
@@ -62,8 +62,9 @@ try {
       const page = await chrome.newPage();
       await page.viewport(1280, 900, { scale: 1 });
       await page.goto(base + "/");
-      await page.waitFor(`(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (groupById(c.dataset.g.replace(/^g:/, ""))?.members.length || 0), 0)) >= ${DEMO_DEVICES}`).catch(() => {});
-      check("page shows every device", await page.eval(`(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (groupById(c.dataset.g.replace(/^g:/, ""))?.members.length || 0), 0))`) >= DEMO_DEVICES);
+      const shown = await shownDevicesExpr(base);
+      await page.waitFor(`${shown} >= ${DEMO_DEVICES}`).catch(() => {});
+      check("page shows every device", await page.eval(shown) >= DEMO_DEVICES);
       await page.eval(`document.querySelector('.card[data-n="4"]').click()`);
       await page.waitFor(`document.querySelector("svg path") && document.body.innerText.includes("Temperature")`).catch(() => {});
       check("device panel opens with a chart", await page.eval(`!!document.querySelector(".drawer.open svg")`));

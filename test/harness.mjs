@@ -6,6 +6,15 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
+// MATTEREYE_DIR=dist tests the release build (npm run build) instead of the source
+const APP = path.resolve(ROOT, process.env.MATTEREYE_DIR || ".");
+
+// Page expression: devices on the dashboard (device cards plus the members of group cards)
+export async function shownDevicesExpr(base) {
+  const config = await (await fetch(base + "/api/config")).json();
+  const members = Object.fromEntries((config.groups || []).map(g => [g.id, g.members.length]));
+  return `(document.querySelectorAll(".card[data-n]").length + [...document.querySelectorAll(".card[data-g]")].reduce((s, c) => s + (${JSON.stringify(members)}[c.dataset.g.replace(/^g:/, "")] || 0), 0))`;
+}
 
 export async function startStack({ port = 5691, lan = false, demoEnv = {} } = {}) {
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "mv-test-"));
@@ -21,7 +30,7 @@ export async function startStack({ port = 5691, lan = false, demoEnv = {} } = {}
   });
   const stop = () => { procs.forEach(p => { p.removeAllListeners("exit"); p.kill(); }); fs.rmSync(dir, { recursive: true, force: true }); };
   try {
-    const helperOut = await run(["matter-viewer-server.mjs", "--demo", "--port", String(port), "--db", db,
+    const helperOut = await run([path.join(APP, "matter-viewer-server.mjs"), "--demo", "--port", String(port), "--db", db,
       ...(lan ? ["--lan"] : [])], demoEnv, /ready →/);
     const password = helperOut().match(/shown only now\): (\S+)/)?.[1] || null;
     return { url: `http://localhost:${port}`, port, password, db, stop, log: helperOut };

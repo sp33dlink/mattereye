@@ -10,7 +10,7 @@ permissions:
 
 jobs:
   test:
-    name: Smoke test (Node ${{ matrix.node }})
+    name: Tests (Node ${{ matrix.node }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
@@ -21,10 +21,19 @@ jobs:
       - uses: actions/setup-node@v5
         with:
           node-version: ${{ matrix.node }}
+      - run: npm ci --no-audit --no-fund
       - name: Syntax check
-        run: for f in matter-viewer-server.mjs test/*.mjs demo/*.mjs demo/*.js demo/web/*.js; do node --check "$f"; done
+        run: for f in matter-viewer-server.mjs web/js/*.js scripts/*.mjs test/*.mjs test/unit/*.mjs demo/*.mjs demo/*.js demo/web/*.js; do node --check "$f"; done
+      - name: Unit tests
+        run: npm run -s test:unit
       - name: API, access rules and page (demo mode, headless Chrome)
         run: node test/smoke.mjs
+      - name: Release build
+        run: npm run -s build
+      - name: The same checks against the release build
+        run: node test/smoke.mjs
+        env:
+          MATTEREYE_DIR: dist
       - name: Demo site builds
         run: node demo/build-site.mjs $RUNNER_TEMP/site
 
