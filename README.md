@@ -100,7 +100,11 @@ Try it first with the demo devices:
 docker run --rm --network host ghcr.io/sp33dlink/threadwatch --demo
 ```
 
-To run it for real, start it once with Docker:
+To run it for real, pick one of two paths. Both allow access from phones on your home network (`--lan`). The image starts with `--matter --lan` by default; options you add after the image name replace that default.
+
+#### With Threadwatch's own Matter server
+
+This is the default. The image already contains a Matter server (it works offline), and `--matter` starts it. Start the container once with Docker:
 
 ```bash
 docker run -d --name threadwatch --network host --restart unless-stopped -v threadwatch-data:/data ghcr.io/sp33dlink/threadwatch
@@ -116,14 +120,46 @@ mkdir threadwatch && cd threadwatch && curl -fsSLO https://raw.githubusercontent
 docker compose up -d
 ```
 
-Either way it starts its own Matter server and allows access from phones on your home network (`--matter --lan`). Then read the password for other devices from the log (it is shown only on the first start) and open `http://<this computer>:5581`:
+Then read the password for other devices from the log (it is shown only on the first start) and open `http://<this computer>:5581`:
 
 ```bash
 docker logs threadwatch
 ```
 
-- **Your data:** the controller identity and the database live in the `threadwatch-data` volume. Back it up; see [Your data](#your-data).
-- **An existing Matter server:** add your own options after the image name, which replaces the default `--matter --lan`, e.g. `… ghcr.io/sp33dlink/threadwatch --matter-ws ws://127.0.0.1:5580/ws --lan`. With Compose, change `command:`.
+On the first start the page opens **Settings → General** with **Integrated** already chosen under **Matter server**; close Settings to keep it.
+
+#### With a Matter server you already run (e.g. Home Assistant)
+
+Start the container with just `--lan`, so it does not start its own Matter server:
+
+```bash
+docker run -d --name threadwatch --network host --restart unless-stopped -v threadwatch-data:/data ghcr.io/sp33dlink/threadwatch --lan
+```
+
+With Docker Compose, download [`compose.yaml`](compose.yaml) as above, change the `command:` line to `command: ["--lan"]` and start it:
+
+```bash
+docker compose up -d
+```
+
+Read the password for other devices from the log (it is shown only on the first start) and open `http://<this computer>:5581`:
+
+```bash
+docker logs threadwatch
+```
+
+On the first start the page opens **Settings → General**. Under **Matter server** choose:
+
+- **Home Assistant:** enter Home Assistant's address, e.g. `homeassistant.local`. Threadwatch connects to port 5580 there. On Home Assistant OS the *Matter Server* add-on keeps that port closed until you enter `5580` under its *Configuration → Network*.
+- **Manual:** enter any address such as `ws://192.168.1.20:5580/ws`. The container uses the host's network, so a Matter server on the same computer is `ws://127.0.0.1:5580/ws`.
+
+To preset the address instead, start the container with `--matter-ws ws://<address>:5580/ws --lan`. It only sets the first choice.
+
+The choice is saved in the database and wins over the start options. If you later switch to **Integrated**, Threadwatch starts its own Matter server, even if the container was started without `--matter`. Switching away from it stops that server again.
+
+#### Good to know
+
+- **Your data:** the database and, for the integrated Matter server, the controller identity (`/data/matter`) live in the `threadwatch-data` volume. Back it up; see [Your data](#your-data).
 - **Updating:** `docker compose pull && docker compose up -d`, or `docker pull ghcr.io/sp33dlink/threadwatch` and recreate the container. The volume keeps your data.
 - **Coming from MatterEye** (the old name): your data is in the old volume, `mattereye-data` (with Compose: `mattereye_mattereye-data`). Keep using it, e.g. `-v mattereye-data:/data`, or copy it into the new one. A new, empty volume means a new controller, and every device has to be shared again.
 - **A fixed version:** use a release tag such as `ghcr.io/sp33dlink/threadwatch:0.1.0` instead of `latest`.

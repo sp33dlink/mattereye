@@ -48,7 +48,8 @@ export function openModal(html, cls = "") {
 }
 export function closeModal() {
   S.picker = null; PK.drag = null;
-  const m = document.getElementById("modal"); m.classList.remove("open"); m.innerHTML = ""; if (!S.queue.some(q => q.status === "running")) S.queue = [];
+  const m = document.getElementById("modal");
+  if (S.firstRun && m.querySelector(".settings")) { S.firstRun = false; fetch("api/matter/confirm", { method: "POST" }).catch(() => {}); } m.classList.remove("open"); m.innerHTML = ""; if (!S.queue.some(q => q.status === "running")) S.queue = [];
   if (NAV.modal) { NAV.modal = false; layerClosed(); }
 }
 document.getElementById("modal").addEventListener("click", ev => { if (ev.target.id === "modal") closeModal(); });
@@ -85,7 +86,8 @@ export function renderSettings() {
 export function setSettingsTab(tab) { keepDrafts(); S.settingsTab = tab; renderSettings(); }
 export function setMatterMode(mode) { keepDrafts(); if (S.msrcDraft) S.msrcDraft.mode = mode; S.msrcMsg = null; renderSettings(); }
 const SETTINGS = {
-  general: () => `<h3>Matter server</h3>${matterHtml()}
+  general: () => `${S.firstRun ? `<div class="welcome"><b>Welcome to Threadwatch</b><span class="small muted">Choose where Threadwatch finds your Matter server. You can change it here any time.</span></div>` : ""}
+    <h3>Matter server</h3>${matterHtml()}
     <h3>Appearance</h3>
     <div class="roomrow"><span style="flex:1">Theme</span><div class="seg mini">${["system", "light", "dark"].map(v =>
       `<button class="${(prefs.theme || "system") === v ? "act" : ""}" data-act="theme" data-v="${v}">${{ system: "System", light: "Light", dark: "Dark" }[v]}</button>`).join("")}</div></div>
@@ -142,7 +144,7 @@ function connectBlock() {
   const val = d.mode === "ha" ? d.haHost || "" : d.mode === "manual" ? d.url || "" : "";
   const inUse = !!cur && cur.mode === d.mode && (d.mode === "integrated" || val === ((d.mode === "ha" ? cur.haHost : cur.url) || ""));
   const switching = !inUse && (d.mode === "integrated" || val !== "");
-  const notice = switching && !(msg && !msg.err) ? `<span class="small switchnote">Rooms, names and history are tied to the device numbers of the Matter server in use, and every server numbers its devices itself.
+  const notice = switching && cur && cur.hasData && !(msg && !msg.err) ? `<span class="small switchnote">Rooms, names and history are tied to the device numbers of the Matter server in use, and every server numbers its devices itself.
     Export and delete them before switching: <a role="button" data-act="stab" data-v="data">Settings → Data</a>.</span>` : "";
   const btn = S.msrcBusy ? `<button class="btn primary small" disabled>Connecting…</button>`
     : switching || (msg && msg.err) ? `<button class="btn primary small" data-act="msrcsave">${d.mode === "integrated" ? "Switch" : "Connect"}</button>` : "";
@@ -166,7 +168,7 @@ export async function saveMatterSource() {
   S.msrcBusy = false;
   if (r && r.ok) {
     S.msrcMsg = d.mode === "integrated" ? null : { text: "Connected to " + j.url };     // Integrated: the logo shows it
-    S.msrcDraft = null;
+    S.msrcDraft = null; S.firstRun = false;
     S.nodes.clear();
     if (S.ws) { const w = S.ws; S.ws = null; w.close(); }
     connect();
