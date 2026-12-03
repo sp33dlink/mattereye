@@ -412,6 +412,14 @@ function exportData() {
       .map(r => [r.series, r.ts, r.per_day, r.life_days, r.from_pct, r.to_pct]),
   };
 }
+// Saved data: settings made for devices, recorded values, offline log or battery records.
+function hasDeviceData() {
+  if (db.prepare("SELECT EXISTS(SELECT 1 FROM samples) OR EXISTS(SELECT 1 FROM events) OR EXISTS(SELECT 1 FROM battery_changes) AS x").get().x) return true;
+  return DEVICE_KEYS.some(k => config[k] && typeof config[k] === "object" && Object.keys(config[k]).length > 0);
+}
+// First start: no Matter server chosen in Settings yet, no devices in the server in use and no data.
+// The page then opens Settings → General; closing Settings ends the first run (POST /api/matter/confirm).
+const firstRun = () => !DEMO && !getKV.get("matter-source") && nodes.size === 0 && !hasDeviceData();
 function inTransaction(fn) {
   db.exec("BEGIN");
   try { fn(); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
@@ -610,7 +618,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/status") {
       const count = db.prepare("SELECT count(*) AS c FROM samples").get().c;
-      return json(res, 200, { ok: true, version: VERSION, update, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
+      return json(res, 200, { ok: true, version: VERSION, update, firstRun: firstRun(), demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
     }
     if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
     if (url.pathname === "/api/data/export" && req.method === "GET") {
@@ -624,7 +632,12 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/data/delete" && req.method === "POST") { deleteDeviceData(); return json(res, 200, { ok: true }); }
     if (url.pathname === "/api/matter" && req.method === "GET")
-      return json(res, 200, { ...source, effective: DEMO ? null : MATTER_WS, connected: wsOk, haPort: HA_PORT });
+      return json(res, 200, { ...source, effective: DEMO ? null : MATTER_WS, connected: wsOk, haPort: HA_PORT, hasData: hasDeviceData() });
+    // closing the first-run Settings keeps the Matter server as it is: setup done
+    if (url.pathname === "/api/matter/confirm" && req.method === "POST") {
+      if (!DEMO && !getKV.get("matter-source")) setKV.run("matter-source", JSON.stringify(source));
+      return json(res, 200, { ok: true });
+    }
     if (url.pathname === "/api/matter" && req.method === "PUT") {
       if (DEMO) return json(res, 409, { error: "The demo always uses its simulated devices." });
       let body; try { body = JSON.parse(await readBody(req, 4096)); } catch { return json(res, 400, { error: "bad request" }); }

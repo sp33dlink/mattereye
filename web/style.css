@@ -253,7 +253,7 @@ input[type=range].ctk:disabled{opacity:.35}
 .spane h3{margin:22px 0 8px;font-size:14px} .spane h3:first-child{margin-top:4px}
 .sclose{position:absolute;top:10px;right:10px}
 .srcopt{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border:1px solid var(--line);border-radius:10px;margin-bottom:8px;cursor:pointer}
-.srcopt.act{border-color:var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
+.srcopt.act{cursor:default;border-color:var(--accent);background:color-mix(in srgb,var(--accent-soft) 45%,transparent)}
 .srcopt input[type=radio]{margin:3px 0 0}
 .srcopt>span{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
 .srcopt .txt{margin:6px 0 2px;width:100%}
@@ -262,6 +262,7 @@ input[type=range].ctk:disabled{opacity:.35}
 .srcrow>.small{flex:1;min-width:0}
 .srcrow>.btn{flex:none}
 .srcblock{display:flex;flex-direction:column}
+.welcome{display:flex;flex-direction:column;gap:3px;padding:10px 12px;margin:0 30px 4px 0;border-radius:10px;background:var(--accent-soft)}
 .switchnote{margin-top:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--text)}
 .switchnote a{cursor:pointer;font-weight:600}
 .datarow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}

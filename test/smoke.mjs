@@ -59,12 +59,15 @@ try {
     const ob = other.url, put = body => fetch(ob + "/api/matter", { method: "PUT", headers: { origin: ob, "content-type": "application/json" }, body: JSON.stringify(body) });
     try {
       const m = await (await fetch(ob + "/api/matter")).json();
+      const s0 = await (await fetch(ob + "/api/status")).json();
+      check("a fresh start is a first run (Settings open)", s0.firstRun === true && m.hasData === false, JSON.stringify({ firstRun: s0.firstRun, hasData: m.hasData }));
       check("start options are the first choice", m.mode === "manual" && m.url === "ws://127.0.0.1:9/ws" && m.connected === false, JSON.stringify(m));
       check("a malformed address is refused", (await put({ mode: "manual", url: "http://x" })).status === 400);
       const dead = await put({ mode: "manual", url: "ws://127.0.0.1:9/ws" });
       check("an address without a Matter server is refused", dead.status === 502 && /No Matter server/.test((await dead.json()).error));
       check("switching to another Matter server", (await put({ mode: "manual", url: sim.url })).status === 200);
       let st; for (let i = 0; i < 50; i++) { st = await (await fetch(ob + "/api/status")).json(); if (st.nodes === DEMO_DEVICES) break; await new Promise(r => setTimeout(r, 200)); }
+      check("… setup is done after a switch", (await (await fetch(ob + "/api/status")).json()).firstRun === false);
       check("… its devices arrive", st.matter === true && st.nodes === DEMO_DEVICES, JSON.stringify({ matter: st.matter, nodes: st.nodes }));
       const hostPort = new URL(sim.url).host;
       const ha = await put({ mode: "ha", haHost: "http://" + hostPort + "/" });

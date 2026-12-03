@@ -8,9 +8,12 @@ services:
     restart: unless-stopped
     volumes:
       - threadwatch-data:/data    # controller identity + database: back this up, never delete it
-    # Starts its own Matter server and allows access from phones on the home network.
-    # To use a Matter server that is already running instead:
-    #   command: ["--matter-ws", "ws://127.0.0.1:5580/ws", "--lan"]
+    # Which Matter server to use (options after the image name replace the default):
+    #   Threadwatch's own Matter server (default), plus access from phones on the home network:
+    #     command: ["--matter", "--lan"]
+    #   A Matter server you already run (e.g. Home Assistant): start with just --lan, then
+    #   choose Home Assistant or Manual in Settings -> General in the app:
+    #     command: ["--lan"]
     command: ["--matter", "--lan"]
 
 volumes:
