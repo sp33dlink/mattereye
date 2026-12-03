@@ -78,7 +78,7 @@ try {
       const version = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
       const foot = await page.eval(`(() => { const v = document.getElementById("vinfo"), a = v.querySelector("a.upd");
         return { logo: !!v.querySelector("svg.logo"), texts: [...v.children].map(e => e.textContent).filter(t => t && t !== "·"), href: a && a.href, nodes: document.getElementById("ninfo").textContent }; })()`);
-      check("footer shows logo, versions and node count", foot.logo && JSON.stringify(foot.texts) === JSON.stringify([version, "matter-server 1.6.1", "matter.js 0.18.1", "Update 99.0.0 available"]) && foot.nodes === `${DEMO_DEVICES} nodes`, JSON.stringify(foot));
+      check("footer shows logo, versions and node count", foot.logo && JSON.stringify(foot.texts) === JSON.stringify(["Threadwatch", version, "Update 99.0.0 available", "matter-server 1.6.1", "matter.js 0.18.1"]) && foot.nodes === `${DEMO_DEVICES} nodes`, JSON.stringify(foot));
       check("footer links to the new release", foot.href === RELEASE.html_url, foot.href);
       check("header shows the Demo chip", await page.eval(`getComputedStyle(document.getElementById("demochip")).display !== "none"`));
       check("group card shows the demo group's color", await page.eval(`!!document.querySelector('.card[data-g] .swatch')`));

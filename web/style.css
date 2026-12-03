@@ -26,8 +26,10 @@ header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 8
 /* footer, stuck to the bottom: versions in the middle (logo = Threadwatch), node count on the right */
 .pagefoot{position:sticky;bottom:0;z-index:20;background:color-mix(in srgb,var(--bg) 88%,transparent);backdrop-filter:blur(10px);
   border-top:1px solid var(--line);display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:14px;padding:6px 20px;font-size:12px;color:var(--muted)}
-#vinfo{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 5px;text-align:center}
+#vinfo{display:flex;align-items:center;flex-wrap:wrap;justify-content:center;gap:0 6px;text-align:center}
 #ninfo{justify-self:end;white-space:nowrap}
+.fbrand{display:inline-flex;align-items:center;gap:5px;font-weight:650;color:var(--text);letter-spacing:-.01em}
+.fbrand b{font-weight:inherit;color:var(--accent)}
 .logo.flogo{width:16px;height:16px}
 .flogo .iris{fill:var(--accent)} .flogo .eye{animation:none!important}
 .pagefoot a.upd{color:var(--accent);font-weight:600;text-decoration:none} .pagefoot a.upd:hover{text-decoration:underline}
