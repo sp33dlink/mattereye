@@ -14,9 +14,10 @@ export const prefs = (() => {
   return Object.assign({ wsUrl: "", vis: {}, aliases: {}, raw: {}, rooms: [], groups: [], nodeRoom: {}, tracked: {}, groupBy: "room", cardHide: {}, cmdTimeout: 5, nodeTimeout: {}, nodeIcon: {}, nodeType: {}, colorPresets: [] }, p);
 })();
 // Settings shared with the companion server (if the page was opened through it)
-const SHARED_KEYS = ["vis", "aliases", "rooms", "groups", "nodeRoom", "tracked", "groupBy", "order", "cardHide", "keepDays", "cmdTimeout", "nodeTimeout", "nodeIcon", "nodeType", "colorPresets"];
+const SHARED_KEYS = ["vis", "aliases", "rooms", "groups", "nodeRoom", "tracked", "groupBy", "order", "cardHide", "keepDays", "cmdTimeout", "nodeTimeout", "nodeIcon", "nodeType", "colorPresets", "updateCheck"];
 export let backend = null, saveTimer = null;
 export function setBackend(b) { backend = b; }
+export async function refreshStatus() { if (backend) { try { backend = await (await fetch("api/status", { cache: "no-store" })).json(); } catch (e) {} } }
 export function savePrefs() {
   try { localStorage.setItem(PREF_KEY, JSON.stringify(prefs)); } catch (e) {}
   if (!backend) return;

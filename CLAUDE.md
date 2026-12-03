@@ -1,7 +1,7 @@
 # Threadwatch: local Matter viewer
 
 A local-only web dashboard for Matter (mostly Matter-over-Thread) devices. It runs next to the
-Open Home Foundation **Matter(.js) Server**. Nothing goes to the cloud.
+Open Home Foundation **Matter(.js) Server**. Nothing goes to the cloud; the only outside request is the daily update check (GitHub's latest release, off in Settings → Updates).
 
 The devices stay in the ecosystem they were set up in; Threadwatch joins as an additional Matter controller
 ("multi-admin"). A device is added with a pairing code that the ecosystem app shows when the device is shared
@@ -101,7 +101,8 @@ A page on 5591 therefore always talks to the demo devices.
   - Clicking the device name in its panel opens `openDevice()`: name (`aliases`), type (`nodeType`, the "Group by Type" section) and icon (`nodeIcon`), stored only in the viewer's settings. The panel's Settings box holds room, group and the action timeout.
   - Don't re-render during a slider drag, a drag-and-drop or while a select has focus (there are guards).
   - The dark and light themes use CSS variables. Charts are hand-built SVG, single series, with no legend.
-  - The footer at the end of the page shows the node count and the versions (Threadwatch from `/api/status` → `version`, matter-server and matter.js split from the server's `sdk_version` by `serverVersions`). The release build bakes the version from `package.json` into the helper.
+  - The footer (sticky at the bottom) shows the versions in the middle (the logo stands for Threadwatch; its version from `/api/status` → `version`, matter-server and matter.js split from the server's `sdk_version` by `serverVersions`) and the node count on the right. The release build bakes the version from `package.json` into the helper.
+  - Update check: the helper asks GitHub for the latest release at start and once a day (`checkUpdate`, not in demo mode, off with `config.updateCheck === false`); `/api/status` → `update: {version, url}` shows as a link in the footer. The page refreshes the status hourly. `UPDATE_URL` points it elsewhere (the smoke test uses a local stand-in).
   - When the Matter server can't be reached, the header says only "Not connected" (the error is its tooltip and is shown on the connection screen).
   - Status colors are only `--ok`, `--warn` and `--bad`. Link quality (Wi-Fi signal, Thread links) uses five steps: those three plus `--okwarn` and `--warnbad` in between (`SIG_VAR`, `THREAD_SCALE`, `WIFI_SCALE`).
   - Blinds hide their (useless) On/Off cluster.

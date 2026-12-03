@@ -23,6 +23,16 @@ export function serverVersions(sdk) {
   const srv = /matter-server\/([\w.+-]+)/.exec(sdk), mjs = /matter\.js[/ ]v?([\w.+-]+)/.exec(sdk);
   return srv || mjs ? [srv && "matter-server " + srv[1], mjs && "matter.js " + mjs[1]].filter(Boolean) : ["Matter server " + sdk];
 }
+// the footer's middle: [logo] 0.2.0 · matter-server 1.6.1 · matter.js 0.18.1 · Update 0.3.0 (link to the release)
+const FOOT_LOGO = `<svg class="logo flogo" viewBox="0 0 24 24" role="img" aria-label="Threadwatch"><g class="eye"><path class="lid" d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle class="iris" cx="12" cy="12" r="4"/><circle class="pupil" cx="12" cy="12" r="1.6"/></g></svg>`;
+function footerHtml() {
+  const v = backend && backend.version, u = backend && backend.update;
+  const parts = [v ? `<span title="Threadwatch ${esc(v)}">${FOOT_LOGO}</span><span>${esc(v)}</span>` : "",
+    ...(S.status === "online" ? serverVersions(S.serverInfo && S.serverInfo.sdk_version) : []).map(s => `<span>${esc(s)}</span>`),
+    u && u.version ? `<a class="upd" href="${esc(u.url)}" target="_blank" rel="noopener" title="Release notes on GitHub">Update ${esc(u.version)} available</a>` : ""].filter(Boolean);
+  // the logo and the version belong together: no dot between them
+  return parts.map((p, i) => i === 0 ? p : '<span aria-hidden="true">·</span>' + p).join("");
+}
 export function setDragging(v) { dragging = v; }
 export function scheduleRender() { if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; render(); }); } }
 export function render() {
@@ -33,8 +43,7 @@ export function render() {
   dot.setAttribute("aria-label", S.status === "online" ? "Connected" : S.status === "error" ? "Not connected" : "Connecting");
   document.getElementById("cinfo").textContent = S.status === "online" ? "" : S.status === "connecting" ? "Connecting…" : "Not connected";
   document.getElementById("ninfo").textContent = S.status === "online" ? `${S.nodes.size} ${S.nodes.size === 1 ? "node" : "nodes"}` : "";
-  document.getElementById("vinfo").textContent = [backend && backend.version && "Threadwatch " + backend.version,
-    ...(S.status === "online" ? serverVersions(S.serverInfo && S.serverInfo.sdk_version) : [])].filter(Boolean).join(" · ");
+  document.getElementById("vinfo").innerHTML = footerHtml();
   document.getElementById("cinfo").title = S.status === "online" ? "" : S.error || "";
   document.getElementById("demochip").style.display = backend && backend.demo ? "" : "none";
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("act", b.dataset.v === S.view);

@@ -503,7 +503,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/status") {
       const count = db.prepare("SELECT count(*) AS c FROM samples").get().c;
-      return json(res, 200, { ok: true, version: VERSION, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
+      return json(res, 200, { ok: true, version: VERSION, update, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
     }
     if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
     if (url.pathname === "/api/config" && req.method === "PUT") {
@@ -512,7 +512,9 @@ const server = http.createServer(async (req, res) => {
       const before = new Set(tracked());
       next.schema = CONFIG_MIGRATIONS.length;
       const shorter = keepDays() > (Number(next.keepDays) || DEFAULT_KEEP_DAYS);
+      const recheck = (config.updateCheck === false) !== (next.updateCheck === false);
       config = next; setKV.run("config", JSON.stringify(config));
+      if (recheck) checkUpdate();
       if (shorter) prune();
       for (const s of tracked()) if (!before.has(s)) { lastRec.delete(s); const v = currentValue(s); if (v !== undefined) record(s, v); }
       return json(res, 200, { ok: true });
@@ -595,6 +597,29 @@ server.on("upgrade", (req, sock, head) => {
   const close = () => { up.destroy(); sock.destroy(); };
   up.on("error", close); sock.on("error", close); up.on("close", close); sock.on("close", close);
 });
+// Update check: once a day asks GitHub for the latest release (Settings → Updates turns it off).
+// Not in demo mode, unless UPDATE_URL points somewhere else (the tests use a local stand-in).
+const UPDATE_URL = process.env.UPDATE_URL || (DEMO ? null : "https://api.github.com/repos/sp33dlink/threadwatch/releases/latest");
+let update = null;                                  // { version, url } while a newer release exists
+const versionParts = v => String(v).replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
+function isNewer(a, b) {
+  const x = versionParts(a), y = versionParts(b);
+  for (let i = 0; i < Math.max(x.length, y.length); i++) if ((x[i] || 0) !== (y[i] || 0)) return (x[i] || 0) > (y[i] || 0);
+  return false;
+}
+async function checkUpdate() {
+  if (!UPDATE_URL || !VERSION || config.updateCheck === false) { update = null; return; }
+  try {
+    const r = await fetch(UPDATE_URL, { headers: { accept: "application/vnd.github+json", "user-agent": "threadwatch" }, signal: AbortSignal.timeout(15000) });
+    if (!r.ok) return;
+    const rel = await r.json(), url = String(rel.html_url || "");
+    update = rel.tag_name && isNewer(rel.tag_name, VERSION) && /^https:\/\//.test(url) ? { version: String(rel.tag_name).replace(/^v/, ""), url } : null;
+    if (update) log(`update available: ${update.version} → ${update.url}`);
+  } catch {}
+}
+checkUpdate();
+setInterval(checkUpdate, 24 * 3600 * 1000).unref();
+
 server.listen(PORT, LAN ? "0.0.0.0" : "127.0.0.1", () => {
   log(`Threadwatch ${VERSION ? VERSION + " " : ""}ready → http://localhost:${PORT}`);
   if (LAN) log(`on your home network → http://${MDNS_NAME}:${PORT} (password required)`);
