@@ -1,6 +1,6 @@
 // Preview the GitHub Pages demo on this computer before a release:
-//   npm run demo:web            builds site/ and serves it at http://localhost:5592/mattereye/
-// It is served under /mattereye/ like on GitHub Pages. Ctrl+C stops it.
+//   npm run demo:web            builds site/ and serves it at http://localhost:5592/threadwatch/
+// It is served under /threadwatch/ like on GitHub Pages. Ctrl+C stops it.
 import http from "node:http";
 import fs from "node:fs";
 import path from "node:path";
@@ -10,7 +10,7 @@ import { fileURLToPath } from "node:url";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE = path.join(ROOT, "site");
 const PORT = Number(process.env.PORT) || 5592;
-const BASE = "/mattereye/";
+const BASE = "/threadwatch/";
 execFileSync(process.execPath, [path.join(ROOT, "demo/build-site.mjs"), SITE], { stdio: "inherit" });
 
 const TYPES = { ".html": "text/html; charset=utf-8", ".js": "text/javascript; charset=utf-8" };

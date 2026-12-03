@@ -1,4 +1,4 @@
-# MatterEye: viewer + companion server, optionally with the Open Home Foundation Matter server.
+# Threadwatch: viewer + companion server, optionally with the Open Home Foundation Matter server.
 # Needs host networking (Matter uses mDNS and IPv6 link-local addresses), so it runs on Linux hosts.
 #   docker compose up -d          (see compose.yaml)
 # Stage 1: the release build (minified page and helper). Its output runs on any platform, so it builds natively.

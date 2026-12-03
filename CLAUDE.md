@@ -1,9 +1,9 @@
-# MatterEye: local Matter viewer
+# Threadwatch: local Matter viewer
 
 A local-only web dashboard for Matter (mostly Matter-over-Thread) devices. It runs next to the
 Open Home Foundation **Matter(.js) Server**. Nothing goes to the cloud.
 
-The devices stay in the ecosystem they were set up in; MatterEye joins as an additional Matter controller
+The devices stay in the ecosystem they were set up in; Threadwatch joins as an additional Matter controller
 ("multi-admin"). A device is added with a pairing code that the ecosystem app shows when the device is shared
 with another Matter app. So far only tested with Google Home as the ecosystem.
 
@@ -19,7 +19,7 @@ with another Matter app. So far only tested with Google Home as the ecosystem.
 | `demo/build-site.mjs`, `demo/web/backend.js` | Browser-only demo for GitHub Pages (`site/`, not committed): the page plus `devices.js` as the WebSocket and `backend.js` answering `api/*` from data recorded from `--demo` at build time (timestamps moved to the present on load). |
 | `test/harness.mjs`, `test/cdp.mjs` | Start the helper in demo mode on a test port; drive headless Chrome over the DevTools protocol (no npm packages). |
 | `test/unit/` | Unit tests (`node --test`) for the page's pure logic. `dom.mjs` is a do-nothing DOM so any `web/js` module can be imported in Node. |
-| `test/smoke.mjs` | API, access rules and page check. `MATTEREYE_DIR=dist` runs it against the release build. `npm test` runs the unit tests, then this. Both run in CI, also against `dist/`. |
+| `test/smoke.mjs` | API, access rules and page check. `THREADWATCH_DIR=dist` runs it against the release build. `npm test` runs the unit tests, then this. Both run in CI, also against `dist/`. |
 | `test/screenshots.mjs` | `npm run screenshots`: README images in `docs/screenshots/`. |
 | `Dockerfile`, `compose.yaml` | Container image (Linux, host networking). Data in `/data`. |
 | `data/` | **Matter controller identity (fabric keys). Never commit, never delete.** |
@@ -57,7 +57,7 @@ The demo server reads these environment variables (they pass through the helper)
 - Command handling: `DEMO_DELAY_MS=1500` (every answer arrives late) and/or `DEMO_SILENT=9` (node 9 never answers commands, pings or writes).
 - A freshly started Matter server: `DEMO_RECONNECT_MS=3000` (all nodes come back after 3 s) and optionally `DEMO_STAY_OFFLINE=7` (node 7 stays down). Pass `--offline-grace 8` to the helper to see the grace period end quickly.
 
-**Browser-only demo** (https://sp33dlink.github.io/mattereye/): `node demo/build-site.mjs` builds it into `site/`; `npm run demo:web` (`demo/preview-site.mjs`) builds and serves it at http://localhost:5592/mattereye/ to check it before a release; `.github/workflows/demo.yml` deploys it on every `v*` tag or by hand. There `/api/status` reports `demo: "web"` (the Demo dialog and Settings adapt). If the page starts using a new `api/*` route or response field, add it to `demo/web/backend.js` too. The periodic demo updates live in `demo/devices.js` so both demos behave the same.
+**Browser-only demo** (https://sp33dlink.github.io/threadwatch/): `node demo/build-site.mjs` builds it into `site/`; `npm run demo:web` (`demo/preview-site.mjs`) builds and serves it at http://localhost:5592/threadwatch/ to check it before a release; `.github/workflows/demo.yml` deploys it on every `v*` tag or by hand. There `/api/status` reports `demo: "web"` (the Demo dialog and Settings adapt). If the page starts using a new `api/*` route or response field, add it to `demo/web/backend.js` too. The periodic demo updates live in `demo/devices.js` so both demos behave the same.
 
 When opened through the helper, the page uses the helper's Matter server (`/api/status` → `matterWs`).
 A page on 5591 therefore always talks to the demo devices.

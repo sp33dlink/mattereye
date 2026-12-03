@@ -49,7 +49,7 @@ jobs:
       - run: npm ci --no-audit --no-fund
       - name: Release build
         run: |
-          name="mattereye-${GITHUB_REF_NAME#v}"
+          name="threadwatch-${GITHUB_REF_NAME#v}"
           node scripts/build.mjs "$RUNNER_TEMP/$name"
           tar -czf "$RUNNER_TEMP/$name.tar.gz" -C "$RUNNER_TEMP" "$name"
           echo "ARCHIVE=$RUNNER_TEMP/$name.tar.gz" >> "$GITHUB_ENV"

@@ -54,8 +54,8 @@ document.addEventListener("click", async ev => {
     case "demoinfo": openModal(backend && backend.demo === "web" ? `<h2>Demo</h2>
       <p class="small muted">This demo runs entirely in your browser with simulated devices, so try anything: switch, rename,
       record values, add rooms. Nothing is sent anywhere, and a reload starts it fresh.</p>
-      <p class="small muted">To watch your own Matter devices, run MatterEye on a computer in your home network:
-      <a href="https://github.com/sp33dlink/mattereye#getting-started" target="_blank" rel="noopener">getting started on GitHub</a>.</p>
+      <p class="small muted">To watch your own Matter devices, run Threadwatch on a computer in your home network:
+      <a href="https://github.com/sp33dlink/threadwatch#getting-started" target="_blank" rel="noopener">getting started on GitHub</a>.</p>
       <div class="row" style="justify-content:flex-end;margin-top:12px"><button class="btn primary" data-act="modalclose">OK</button></div>` : `<h2>Demo mode</h2>
       <p class="small muted">These devices are simulated, so try anything: switch, rename, record values, add rooms. Changes go to a
       throwaway database that is deleted when the server stops. Your real devices and data are not touched.</p>
