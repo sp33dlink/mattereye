@@ -25,10 +25,14 @@ export function serverVersions(sdk) {
 }
 // the footer's middle: [logo] Threadwatch 0.2.0 Update 0.3.0 available (link to the release) · matter-server 1.6.1 · matter.js 0.18.1
 const FOOT_LOGO = `<svg class="logo flogo" viewBox="0 0 24 24" aria-hidden="true"><g class="eye"><path class="lid" d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle class="iris" cx="12" cy="12" r="4"/><circle class="pupil" cx="12" cy="12" r="1.6"/></g></svg>`;
+const REPO_URL = "https://github.com/sp33dlink/threadwatch";
 function footerHtml() {
   const v = backend && backend.version, u = backend && backend.update;
-  const parts = [v ? `<span class="fbrand">${FOOT_LOGO}<span>Thread<b>watch</b></span></span><span>${esc(v)}</span>`
-      + (u && u.version ? `<a class="upd" href="${esc(u.url)}" target="_blank" rel="noopener" title="Release notes on GitHub">Update ${esc(u.version)} available</a>` : "") : "",
+  // name and version link to the repository, unless an update is available: then the update is the one link
+  const brand = `<span class="fbrand">${FOOT_LOGO}<span>Thread<b>watch</b></span></span><span class="fver">${esc(v)}</span>`;
+  const parts = [v ? (u && u.version
+      ? brand + `<a class="upd" href="${esc(u.url)}" target="_blank" rel="noopener" title="Releases on GitHub">Update ${esc(u.version)} available</a>`
+      : `<a class="fhome" href="${REPO_URL}" target="_blank" rel="noopener" title="Threadwatch on GitHub">${brand}</a>`) : "",
     ...(S.status === "online" ? serverVersions(S.serverInfo && S.serverInfo.sdk_version) : []).map(s => `<span>${esc(s)}</span>`)].filter(Boolean);
   // a dot only between Threadwatch and the server versions
   return parts.map((p, i) => i === 0 ? p : '<span aria-hidden="true">·</span>' + p).join("");
