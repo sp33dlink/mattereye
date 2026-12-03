@@ -7,7 +7,7 @@ import { dragging, render, scheduleRender, setDragging } from "./render.js";
 import { renderDrawer } from "./drawer.js";
 import { applyRead, refreshThread, resetGraphLayout } from "./graph.js";
 import { PING_TIMEOUT_S, busy, invoke, nodeOf, openNode, writeAttr } from "./commands.js";
-import { askText, closeModal, openAdd, openModal, openSettings, renderSettings, saveMatterSource, setMatterMode, setSettingsTab, startQueue, toast } from "./layers.js";
+import { askText, closeModal, matterDraftChanged, openAdd, openModal, openSettings, renderSettings, saveMatterSource, setMatterMode, setSettingsTab, startQueue, toast } from "./layers.js";
 import { groupById, groupEach, groupPower, groupState, memberEp, newRoom, roomName, uid } from "./rooms.js";
 import { applyColor, colorCaps, kelvinRgb, openColorPicker, pkAction, rgbCss } from "./color.js";
 import { TIP, hideTip } from "./tips.js";
@@ -181,6 +181,7 @@ document.addEventListener("pointerdown", ev => { if (ev.target.matches && ev.tar
 window.addEventListener("pointerup", () => { if (dragging) { setDragging(false); setTimeout(scheduleRender, 400); } });
 document.addEventListener("input", ev => {
   const t = ev.target;
+  if (t.id === "hahost" || t.id === "msurl") { matterDraftChanged(); return; }
   if (t.id === "search") { S.search = t.value; const pos = t.selectionStart; render(); const s = document.getElementById("search"); if (s) { s.focus(); s.setSelectionRange(pos, pos); } return; }
   if (t.type === "range") {
     const v = Number(t.value), out = t.parentElement.querySelector(".val");
@@ -256,3 +257,4 @@ document.addEventListener("change", async ev => {
 document.addEventListener("keydown", ev => {
   if (ev.key === "Enter" && ev.target.id === "devname") { saveDevName(ev.target.dataset.n, ev.target.value); closeModal(); return; }
   if (ev.key === "Escape") { if (TIP.pinned) hideTip(); else if (document.getElementById("modal").classList.contains("open")) closeModal(); else { S.selected = null; renderDrawer(); } } });
+document.addEventListener("keydown", ev => { if (ev.key === "Enter" && (ev.target.id === "hahost" || ev.target.id === "msurl")) { ev.preventDefault(); saveMatterSource(); } });

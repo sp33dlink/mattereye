@@ -258,7 +258,11 @@ input[type=range].ctk:disabled{opacity:.35}
 .srcopt input[type=radio]{margin:3px 0 0}
 .srcopt>span{display:flex;flex-direction:column;gap:3px;flex:1;min-width:0}
 .srcopt .txt{margin:6px 0 2px;width:100%}
-.small.bad{color:var(--bad)}
+.small.bad{color:var(--bad)} .small.ok{color:var(--ok)}
+.srcrow{display:flex;align-items:center;gap:10px;margin-top:8px}
+.srcrow>.small{flex:1;min-width:0}
+.srcrow>.btn{flex:none}
+.srcrow:empty{display:none}
 @media (max-width:700px){.settings{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:86vh}
   .stabs{flex-direction:row;align-items:center;border-right:0;padding:10px;margin-right:44px;background:none}
   .settings{background:var(--panel2)} .spane{background:var(--panel);border-top:1px solid var(--line)} .sclose{top:9px;right:8px}
