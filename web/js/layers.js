@@ -1,4 +1,4 @@
-import { backend, defaultWsUrl, prefs, setBackend } from "./prefs.js";
+import { backend, defaultWsUrl, prefs, refreshStatus, setBackend } from "./prefs.js";
 import { toJSON } from "./json.js";
 import { S, nkey } from "./state.js";
 import { send } from "./ws.js";
@@ -53,7 +53,7 @@ export function closeModal() {
 }
 document.getElementById("modal").addEventListener("click", ev => { if (ev.target.id === "modal") closeModal(); });
 export async function openSettings() {
-  if (backend) { try { setBackend(await (await fetch("api/status", { cache: "no-store" })).json()); } catch (e) {} }
+  await refreshStatus();
   openModal(`<h2>Settings</h2>
     <p class="small muted">WebSocket address of the Matter server.</p>
     <div class="row"><input class="txt" id="wsurl2" style="flex:1" value="${esc(defaultWsUrl())}"></div>
@@ -71,6 +71,9 @@ export async function openSettings() {
       <p class="small muted" style="margin:0 0 10px">Older data is removed automatically (rolling window). Battery levels are always kept for runtime estimates.</p>
       ${Object.keys(prefs.tracked).length ? Object.entries(prefs.tracked).map(([sr, m]) => `<div class="roomrow"><span style="flex:1">${esc(m.label || sr)}</span><button class="btn small" data-act="untrack" data-s="${esc(sr)}">Stop</button></div>`).join("") : `<p class="small muted" style="margin:0">Nothing recorded yet.</p>`}`
     : `<p class="small muted" style="margin:0">History needs the companion server. Start it with <span class="mono">node matter-viewer-server.mjs</span> and open <span class="mono">http://localhost:5581</span>.</p>`}
+    ${backend && !backend.demo ? `<h3 style="margin:20px 0 6px;font-size:14px">Updates</h3>
+      <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer"><input type="checkbox" data-act="updatecheck" ${prefs.updateCheck === false ? "" : "checked"}> Check GitHub for a new release once a day</label>
+      <p class="small muted" style="margin:0">A new release is shown in the footer with a link to its release notes. The check sends nothing about your home.</p>` : ""}
     ${S.serverInfo ? `<details style="margin-top:16px"><summary class="small muted" style="cursor:pointer">Matter server info</summary><p class="small muted mono" style="white-space:pre-wrap">${esc(toJSON(S.serverInfo, 2))}</p></details>` : ""}
     <div class="row" style="justify-content:flex-end;margin-top:14px"><button class="btn" data-act="modalclose">Cancel</button><button class="btn primary" data-act="savesettings">Save & reconnect</button></div>`);
 }

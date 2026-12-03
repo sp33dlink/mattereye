@@ -1,4 +1,4 @@
-import { backend, defaultWsUrl, prefs, savePrefs } from "./prefs.js";
+import { backend, defaultWsUrl, prefs, refreshStatus, savePrefs } from "./prefs.js";
 import { S, nkey } from "./state.js";
 import { connect, send } from "./ws.js";
 import { A, endpoints, has, nodeName } from "./model.js";
@@ -234,6 +234,7 @@ document.addEventListener("change", async ev => {
   if (a === "devtype") { if (t.value) prefs.nodeType[k] = t.value; else delete prefs.nodeType[k]; savePrefs(); render(); return; }
   if (a === "cmdtimeout") { if (v >= 1) { prefs.cmdTimeout = v; savePrefs(); renderDrawer(); } return; }
   if (a === "nodetimeout") { if (v >= 1) prefs.nodeTimeout[k] = v; else delete prefs.nodeTimeout[k]; savePrefs(); t.blur(); renderDrawer(); return; }
+  if (a === "updatecheck") { prefs.updateCheck = t.checked; savePrefs(); setTimeout(() => refreshStatus().then(render), 4000); return; }
   if (a === "keepdays") {
     const d = Number(t.value);
     if (d < backend.keepDays) { S.keepPending = d; openSettings(); }           // shortening deletes data → confirm first

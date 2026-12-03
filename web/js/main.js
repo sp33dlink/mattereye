@@ -1,4 +1,4 @@
-import { initBackend } from "./prefs.js";
+import { initBackend, refreshStatus } from "./prefs.js";
 import "./json.js";
 import { S } from "./state.js";
 import { connect } from "./ws.js";
@@ -26,3 +26,4 @@ setInterval(() => { if (S.view === "overview" && [...S.lastEvents.keys()].length
 initBackend().then(() => { render(); connect(); loadBattery(); loadAvail(); });
 setInterval(loadAvail, 60 * 1000);
 setInterval(loadBattery, 10 * 60 * 1000);
+setInterval(() => refreshStatus().then(scheduleRender), 60 * 60 * 1000);   // picks up a found update

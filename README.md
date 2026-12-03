@@ -165,7 +165,7 @@ Use this on your home network only. The connection is plain HTTP; never forward 
 | `data/` | The Matter controller identity (fabric keys). | **Back it up, never delete it.** Without it Threadwatch can no longer reach your devices and every device has to be shared again. |
 | `viewer-data.sqlite` | Rooms, groups, names, history, outage log, battery data. | A backup copy is written automatically before each database upgrade. |
 
-Threadwatch itself never contacts the internet. The Matter server downloads device certificates and firmware update information from the Connectivity Standards Alliance's public ledger.
+Threadwatch itself contacts the internet only to check GitHub for a new release once a day; the request contains nothing about your home, and Settings → Updates turns it off. A new release shows in the footer with a link to its release notes. The Matter server downloads device certificates and firmware update information from the Connectivity Standards Alliance's public ledger.
 
 To record around the clock, Threadwatch has to keep running. Run it on an always-on machine, use Docker's restart policy, or keep the computer from sleeping.
 
