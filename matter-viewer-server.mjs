@@ -599,7 +599,7 @@ server.on("upgrade", (req, sock, head) => {
 });
 // Update check: once a day asks GitHub for the latest release (Settings → Updates turns it off).
 // Not in demo mode, unless UPDATE_URL points somewhere else (the tests use a local stand-in).
-const UPDATE_URL = process.env.UPDATE_URL || (DEMO ? null : "https://api.github.com/repos/sp33dlink/threadwatch/releases/latest");
+const UPDATE_URL = process.env.UPDATE_URL || (DEMO ? null : "https://api.github.com/repos/sp33dlink/Threadwatch/releases/latest");
 let update = null;                                  // { version, url } while a newer release exists
 const versionParts = v => String(v).replace(/^v/, "").split(".").map(n => parseInt(n, 10) || 0);
 function isNewer(a, b) {

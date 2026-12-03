@@ -2,7 +2,7 @@
 
 **See what your Matter devices are really doing.** Which battery dies next, which Thread link is weak, which sensor dropped offline three times last night. Threadwatch is a local dashboard that answers this and records it over time, without a cloud and without moving your devices out of the app they are set up in.
 
-**[Try the live demo →](https://sp33dlink.github.io/threadwatch/)** It runs entirely in your browser with simulated devices.
+**[Try the live demo →](https://sp33dlink.github.io/Threadwatch/)** It runs entirely in your browser with simulated devices.
 
 ![Dashboard in dark mode](docs/screenshots/dashboard-dark.png)
 
@@ -52,11 +52,11 @@ Smart-home apps tell you whether a light is on. Threadwatch joins your devices a
 
 ### Try it first: demo mode
 
-The quickest way is the [live demo](https://sp33dlink.github.io/threadwatch/) in your browser. To run the demo on your own computer (no devices needed, nothing real is touched):
+The quickest way is the [live demo](https://sp33dlink.github.io/Threadwatch/) in your browser. To run the demo on your own computer (no devices needed, nothing real is touched):
 
 ```bash
-git clone https://github.com/sp33dlink/threadwatch.git
-cd threadwatch
+git clone https://github.com/sp33dlink/Threadwatch.git
+cd Threadwatch
 node matter-viewer-server.mjs --demo
 ```
 
@@ -65,14 +65,14 @@ Open http://localhost:5581. You get 13 simulated devices with a week of history,
 ### Option 1: with its own Matter server (Node.js)
 
 ```bash
-git clone https://github.com/sp33dlink/threadwatch.git
-cd threadwatch
+git clone https://github.com/sp33dlink/Threadwatch.git
+cd Threadwatch
 node matter-viewer-server.mjs --matter
 ```
 
 Open http://localhost:5581. The first start downloads the Matter server through `npx`. Its controller identity is stored in `./data`.
 
-Instead of cloning, you can download `threadwatch-<version>.tar.gz` from the [releases](https://github.com/sp33dlink/threadwatch/releases): the same program, minified, started the same way.
+Instead of cloning, you can download `threadwatch-<version>.tar.gz` from the [releases](https://github.com/sp33dlink/Threadwatch/releases): the same program, minified, started the same way.
 
 ### Option 2: with a Matter server you already run
 
@@ -86,7 +86,7 @@ You then see the devices that server already controls, and **Add devices** pairs
 
 ### Option 3: Docker (Linux)
 
-No Node.js and no download of the source needed: every release is published as a ready-made image, [`ghcr.io/sp33dlink/threadwatch`](https://github.com/sp33dlink/threadwatch/pkgs/container/threadwatch), for 64-bit PCs and ARM boards such as the Raspberry Pi. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts. On macOS and Windows, use Node.js instead.
+No Node.js and no download of the source needed: every release is published as a ready-made image, [`ghcr.io/sp33dlink/threadwatch`](https://github.com/sp33dlink/Threadwatch/pkgs/container/threadwatch), for 64-bit PCs and ARM boards such as the Raspberry Pi. Matter relies on mDNS and IPv6 link-local addresses, so the container uses the host's network, which works on Linux hosts. On macOS and Windows, use Node.js instead.
 
 Try it first with the demo devices:
 
@@ -103,7 +103,7 @@ docker run -d --name threadwatch --network host --restart unless-stopped -v thre
 Or use Docker Compose with the [`compose.yaml`](compose.yaml) from this repository:
 
 ```bash
-mkdir threadwatch && cd threadwatch && curl -fsSLO https://raw.githubusercontent.com/sp33dlink/threadwatch/main/compose.yaml
+mkdir threadwatch && cd threadwatch && curl -fsSLO https://raw.githubusercontent.com/sp33dlink/Threadwatch/main/compose.yaml
 ```
 
 ```bash
@@ -187,7 +187,7 @@ npm run build   # release build in dist/
 
 To try a change next to a running Threadwatch, use another port: `node matter-viewer-server.mjs --demo --port 5591`.
 
-The [live demo](https://sp33dlink.github.io/threadwatch/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. To check it before a release, `npm run demo:web` builds it and serves it at http://localhost:5592/threadwatch/, the same way GitHub Pages does. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
+The [live demo](https://sp33dlink.github.io/Threadwatch/) is built by [`demo/build-site.mjs`](demo/build-site.mjs): it records what the helper answers in demo mode and adds a small in-browser stand-in for the helper's API ([`demo/web/backend.js`](demo/web/backend.js)). Every release tag (`v*`) redeploys it to GitHub Pages, and so does running the *Demo site* workflow by hand. To check it before a release, `npm run demo:web` builds it and serves it at http://localhost:5592/threadwatch/, the same way GitHub Pages does. `npm run screenshots` regenerates the images in this README from the simulated devices. Conventions and architecture notes are in [CLAUDE.md](CLAUDE.md).
 
 ## License
 

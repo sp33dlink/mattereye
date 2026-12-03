@@ -12,7 +12,7 @@ const check = (name, ok, detail = "") => { console.log(`${ok ? "✓" : "✗"} ${
 const DEMO_DEVICES = 13;
 
 // stand-in for GitHub's "latest release" answer, so the update check can be tested offline
-const RELEASE = { tag_name: "v99.0.0", html_url: "https://github.com/sp33dlink/threadwatch/releases/tag/v99.0.0" };
+const RELEASE = { tag_name: "v99.0.0", html_url: "https://github.com/sp33dlink/Threadwatch/releases/tag/v99.0.0" };
 const releases = http.createServer((req, res) => { res.setHeader("content-type", "application/json"); res.end(JSON.stringify(RELEASE)); });
 await new Promise(r => releases.listen(0, "127.0.0.1", r));
 const stack = await startStack({ lan: true, demoEnv: { UPDATE_URL: `http://127.0.0.1:${releases.address().port}/latest` } });
@@ -22,7 +22,7 @@ try {
   let status;
   for (let i = 0; i < 50; i++) { status = await (await fetch(base + "/api/status")).json(); if (status.nodes === DEMO_DEVICES) break; await new Promise(r => setTimeout(r, 200)); }
   for (let i = 0; i < 25 && !status.update; i++) { await new Promise(r => setTimeout(r, 200)); status = await (await fetch(base + "/api/status")).json(); }
-  check("status reports the newer release", status.update?.version === "99.0.0" && status.update.url === "https://github.com/sp33dlink/threadwatch/releases", JSON.stringify(status.update));
+  check("status reports the newer release", status.update?.version === "99.0.0" && status.update.url === "https://github.com/sp33dlink/Threadwatch/releases", JSON.stringify(status.update));
   check("status reports the demo devices", status.ok && status.demo === true && status.nodes === DEMO_DEVICES, JSON.stringify(status));
   const config = await (await fetch(base + "/api/config")).json();
   check("config holds the seeded rooms", config.rooms?.length === 3, JSON.stringify(config.rooms));
@@ -79,14 +79,14 @@ try {
       const foot = await page.eval(`(() => { const v = document.getElementById("vinfo"), a = v.querySelector("a.upd");
         return { logo: !!v.querySelector("svg.logo"), texts: [...v.children].map(e => e.textContent).filter(t => t && t !== "·"), href: a && a.href, nodes: document.getElementById("ninfo").textContent }; })()`);
       check("footer shows logo, versions and node count", foot.logo && JSON.stringify(foot.texts) === JSON.stringify(["Threadwatch", version, "Update 99.0.0 available", "matter-server 1.6.1", "matter.js 0.18.1"]) && foot.nodes === `${DEMO_DEVICES} nodes`, JSON.stringify(foot));
-      check("footer links to the releases", foot.href === "https://github.com/sp33dlink/threadwatch/releases", foot.href);
+      check("footer links to the releases", foot.href === "https://github.com/sp33dlink/Threadwatch/releases", foot.href);
       check("header shows the Demo chip", await page.eval(`getComputedStyle(document.getElementById("demochip")).display !== "none"`));
       check("group card shows the demo group's color", await page.eval(`!!document.querySelector('.card[data-g] .swatch')`));
       // update check off → no update; logo, name and version link to the repository instead
       await page.eval(`(async () => { const cfg = await (await fetch("api/config")).json(); await fetch("api/config", { method: "PUT", body: JSON.stringify({ ...cfg, updateCheck: false }) }); })()`);
       await page.goto(base);
       await page.waitFor(`!!document.querySelector("#vinfo a.fhome")`).catch(() => {});
-      check("without an update the name links to the repository", await page.eval(`(() => { const a = document.querySelector("#vinfo a.fhome"); return !!a && a.href === "https://github.com/sp33dlink/threadwatch" && !document.querySelector("#vinfo a.upd"); })()`));
+      check("without an update the name links to the repository", await page.eval(`(() => { const a = document.querySelector("#vinfo a.fhome"); return !!a && a.href === "https://github.com/sp33dlink/Threadwatch" && !document.querySelector("#vinfo a.upd"); })()`));
       check("no errors in the browser console", page.errors.length === 0, page.errors.join(" | "));
     } finally { await chrome.close(); }
   }
