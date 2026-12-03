@@ -68,7 +68,7 @@
       window.__demows = this;
       setTimeout(() => {
         this.readyState = 1;
-        this._emit(ser({ fabric_id: 1, compressed_fabric_id: 123, schema_version: 14, min_supported_schema_version: 1, sdk_version: "matter.js 0.16", wifi_credentials_set: false, thread_credentials_set: false, bluetooth_enabled: false }));
+        this._emit(ser({ fabric_id: 1, compressed_fabric_id: 123, schema_version: 14, min_supported_schema_version: 1, sdk_version: "matter-server/1.6.1 (matter.js/0.18.1)", wifi_credentials_set: false, thread_credentials_set: false, bluetooth_enabled: false }));
         this.onopen && this.onopen({});
       }, 50);
     }

@@ -1,6 +1,7 @@
 // End-to-end smoke test in demo mode (simulated Matter server): API, access rules and the page in headless Chrome.
 //   node test/smoke.mjs            (needs Chrome or Chromium for the browser part; set CHROME=… if not found,
 //                                   SKIP_BROWSER=1 to skip it)
+import fs from "node:fs";
 import net from "node:net";
 import http from "node:http";
 import { startStack, lanAddress, shownDevicesExpr } from "./harness.mjs";
@@ -68,6 +69,8 @@ try {
       await page.eval(`document.querySelector('.card[data-n="4"]').click()`);
       await page.waitFor(`document.querySelector("svg path") && document.body.innerText.includes("Temperature")`).catch(() => {});
       check("device panel opens with a chart", await page.eval(`!!document.querySelector(".drawer.open svg")`));
+      const version = JSON.parse(fs.readFileSync(new URL("../package.json", import.meta.url), "utf8")).version;
+      check("info bar shows the versions", (await page.eval(`document.getElementById("vinfo").textContent`)) === `Threadwatch ${version} · matter-server 1.6.1 · matter.js 0.18.1`);
       check("header shows the Demo chip", await page.eval(`getComputedStyle(document.getElementById("demochip")).display !== "none"`));
       check("group card shows the demo group's color", await page.eval(`!!document.querySelector('.card[data-g] .swatch')`));
       check("no errors in the browser console", page.errors.length === 0, page.errors.join(" | "));

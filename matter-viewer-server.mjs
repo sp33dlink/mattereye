@@ -64,8 +64,12 @@ function sendFile(req, res, file) {
   res.writeHead(200, head);
   res.end(body);
 }
+// The release build bakes the version in (scripts/build.mjs); from the source it comes from package.json.
+/* global __THREADWATCH_VERSION__ */
+const VERSION = typeof __THREADWATCH_VERSION__ === "string" ? __THREADWATCH_VERSION__
+  : (() => { try { return JSON.parse(fs.readFileSync(new URL("./package.json", import.meta.url), "utf8")).version; } catch { return null; } })();
 const argv = process.argv.slice(2);
-const arg = (name, def) => { const i = argv.indexOf("--" + name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def; };
+const arg =(name, def) => { const i = argv.indexOf("--" + name); return i >= 0 && argv[i + 1] && !argv[i + 1].startsWith("--") ? argv[i + 1] : def; };
 const flag = name => argv.includes("--" + name);
 const PORT = Number(arg("port", process.env.PORT || 5581));
 const DEMO = flag("demo");
@@ -499,7 +503,7 @@ const server = http.createServer(async (req, res) => {
     }
     if (url.pathname === "/api/status") {
       const count = db.prepare("SELECT count(*) AS c FROM samples").get().c;
-      return json(res, 200, { ok: true, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
+      return json(res, 200, { ok: true, version: VERSION, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
     }
     if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
     if (url.pathname === "/api/config" && req.method === "PUT") {
@@ -592,6 +596,6 @@ server.on("upgrade", (req, sock, head) => {
   up.on("error", close); sock.on("error", close); up.on("close", close); sock.on("close", close);
 });
 server.listen(PORT, LAN ? "0.0.0.0" : "127.0.0.1", () => {
-  log(`Threadwatch ready → http://localhost:${PORT}`);
+  log(`Threadwatch ${VERSION ? VERSION + " " : ""}ready → http://localhost:${PORT}`);
   if (LAN) log(`on your home network → http://${MDNS_NAME}:${PORT} (password required)`);
 });

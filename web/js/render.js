@@ -17,6 +17,12 @@ import { orderedItems } from "./order.js";
 /* ---------- rendering ---------- */
 export let renderQueued = false, dragging = false;
 // other modules cannot assign an imported binding
+// "matter-server/1.6.1 (matter.js/0.18.1)" → ["matter-server 1.6.1", "matter.js 0.18.1"]; other servers: as reported
+export function serverVersions(sdk) {
+  if (!sdk) return [];
+  const srv = /matter-server\/([\w.+-]+)/.exec(sdk), mjs = /matter\.js[/ ]v?([\w.+-]+)/.exec(sdk);
+  return srv || mjs ? [srv && "matter-server " + srv[1], mjs && "matter.js " + mjs[1]].filter(Boolean) : ["Matter server " + sdk];
+}
 export function setDragging(v) { dragging = v; }
 export function scheduleRender() { if (!renderQueued) { renderQueued = true; requestAnimationFrame(() => { renderQueued = false; render(); }); } }
 export function render() {
@@ -25,10 +31,10 @@ export function render() {
   const dot = document.getElementById("cdot");
   dot.setAttribute("class", "logo " + (S.status === "online" ? "on" : S.status === "error" ? "err" : ""));
   dot.setAttribute("aria-label", S.status === "online" ? "Connected" : S.status === "error" ? "Not connected" : "Connecting");
-  const si = S.serverInfo;
-  document.getElementById("cinfo").textContent = S.status === "online"
-    ? `${S.nodes.size} nodes${si && si.sdk_version ? " · server " + si.sdk_version : ""}`
-    : S.status === "connecting" ? "Connecting…" : "Not connected";
+  document.getElementById("cinfo").textContent = S.status === "online" ? "" : S.status === "connecting" ? "Connecting…" : "Not connected";
+  document.getElementById("ninfo").textContent = S.status === "online" ? `${S.nodes.size} ${S.nodes.size === 1 ? "node" : "nodes"}` : "";
+  document.getElementById("vinfo").textContent = [backend && backend.version && "Threadwatch " + backend.version,
+    ...(S.status === "online" ? serverVersions(S.serverInfo && S.serverInfo.sdk_version) : [])].filter(Boolean).join(" · ");
   document.getElementById("cinfo").title = S.status === "online" ? "" : S.error || "";
   document.getElementById("demochip").style.display = backend && backend.demo ? "" : "none";
   for (const b of document.querySelectorAll("#tabs button")) b.classList.toggle("act", b.dataset.v === S.view);

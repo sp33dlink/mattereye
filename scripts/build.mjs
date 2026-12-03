@@ -32,8 +32,9 @@ export async function buildPage() {
 
 // A classic browser script (the Pages demo's devices.js and backend.js)
 export const minifyScript = async file => (await esbuild.transform(fs.readFileSync(SRC(file), "utf8"), { ...MIN, loader: "js", target: TARGET_WEB })).code;
+const VERSION = JSON.parse(fs.readFileSync(SRC("package.json"), "utf8")).version;
 const minifyNode = async (file, format) => (await esbuild.transform(fs.readFileSync(SRC(file), "utf8"),
-  { ...MIN, loader: "js", format, platform: "node", target: "node22" })).code;
+  { ...MIN, loader: "js", format, platform: "node", target: "node22", define: { __THREADWATCH_VERSION__: JSON.stringify(VERSION) } })).code;
 
 export async function build(out = SRC("dist")) {
   fs.rmSync(out, { recursive: true, force: true });
