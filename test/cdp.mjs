@@ -14,19 +14,43 @@ const CANDIDATES = [
 ].filter(Boolean);
 export const findChrome = () => CANDIDATES.find(p => fs.existsSync(p)) || null;
 
-export async function launch() {
-  const exe = findChrome();
-  if (!exe) throw new Error("Chrome not found (set CHROME=/path/to/chrome)");
+// Starts Chrome with a fresh profile and waits for its DevTools address.
+// On failure the process and the profile are cleaned up.
+async function startChrome(exe, timeoutMs) {
   const profile = fs.mkdtempSync(path.join(os.tmpdir(), "mv-chrome-"));
   const proc = spawn(exe, ["--headless=new", "--remote-debugging-port=0", `--user-data-dir=${profile}`,
     "--no-first-run", "--no-default-browser-check", "--disable-gpu", "--hide-scrollbars", "--no-sandbox", "about:blank"],
     { stdio: ["ignore", "ignore", "pipe"] });
-  const wsUrl = await new Promise((resolve, reject) => {
-    let err = "";
-    const t = setTimeout(() => reject(new Error("Chrome did not start:\n" + err)), 20000);
-    proc.stderr.on("data", d => { err += d; const m = err.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });
-    proc.on("exit", c => reject(new Error(`Chrome exited (${c}):\n${err}`)));
-  });
+  try {
+    const wsUrl = await new Promise((resolve, reject) => {
+      let err = "";
+      const t = setTimeout(() => reject(new Error(`Chrome did not start within ${timeoutMs / 1000} s:\n${err}`)), timeoutMs);
+      proc.stderr.on("data", d => { err += d; const m = err.match(/DevTools listening on (ws:\/\/\S+)/); if (m) { clearTimeout(t); resolve(m[1]); } });
+      proc.on("exit", c => { clearTimeout(t); reject(new Error(`Chrome exited (${c}):\n${err}`)); });
+    });
+    return { proc, profile, wsUrl };
+  } catch (e) {
+    await new Promise(r => { if (proc.exitCode !== null) return r(); proc.once("exit", r); proc.kill("SIGKILL"); setTimeout(r, 5000); });
+    try { fs.rmSync(profile, { recursive: true, force: true }); } catch {}
+    throw e;
+  }
+}
+
+// Chrome sometimes starts slowly on shared CI machines: wait 30 s, and try once more before giving up.
+const START_ATTEMPTS = 2, START_TIMEOUT_MS = 30000;
+
+export async function launch() {
+  const exe = findChrome();
+  if (!exe) throw new Error("Chrome not found (set CHROME=/path/to/chrome)");
+  let started;
+  for (let attempt = 1; !started; attempt++) {
+    try { started = await startChrome(exe, START_TIMEOUT_MS); }
+    catch (e) {
+      if (attempt >= START_ATTEMPTS) throw e;
+      console.log(`- ${e.message.split("\n")[0].replace(/:$/, "")}; trying again`);
+    }
+  }
+  const { proc, profile, wsUrl } = started;
   const ws = new WebSocket(wsUrl);
   await new Promise((res, rej) => { ws.onopen = res; ws.onerror = rej; });
   let id = 0; const pending = new Map(); const listeners = [];
