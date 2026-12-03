@@ -6,6 +6,7 @@ import { parseJSON, toJSON } from "../../web/js/json.js";
 import { kelvin, kelvinRgb, hsvRgb, rgbHs, xyRgb, rgbXy, validMireds, sameColor, colorName, lightColor, ctRange } from "../../web/js/color.js";
 import { runtimeClass, drainCompare, fmtRemaining, fmtRate, batteryWarnings } from "../../web/js/battery.js";
 import { fmtDur } from "../../web/js/chart.js";
+import { serverVersions } from "../../web/js/render.js";
 import { S } from "../../web/js/state.js";
 
 // a node with attributes "ep/cluster/attr" → value
@@ -108,4 +109,11 @@ test("fmtDur", () => {
   assert.equal(fmtDur(90 * 60000), "1 h 30 min");
   assert.equal(fmtDur(4 * 3600000), "4 h");
   assert.equal(fmtDur(72 * 3600000), "3 days");
+});
+
+test("serverVersions splits the Matter server's sdk_version", () => {
+  assert.deepEqual(serverVersions("matter-server/1.6.1 (matter.js/0.18.1)"), ["matter-server 1.6.1", "matter.js 0.18.1"]);
+  assert.deepEqual(serverVersions("matter.js 0.16"), ["matter.js 0.16"]);
+  assert.deepEqual(serverVersions("2024.11.4"), ["Matter server 2024.11.4"]);
+  assert.deepEqual(serverVersions(undefined), []);
 });

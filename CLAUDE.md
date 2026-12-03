@@ -101,6 +101,7 @@ A page on 5591 therefore always talks to the demo devices.
   - Clicking the device name in its panel opens `openDevice()`: name (`aliases`), type (`nodeType`, the "Group by Type" section) and icon (`nodeIcon`), stored only in the viewer's settings. The panel's Settings box holds room, group and the action timeout.
   - Don't re-render during a slider drag, a drag-and-drop or while a select has focus (there are guards).
   - The dark and light themes use CSS variables. Charts are hand-built SVG, single series, with no legend.
+  - The footer at the end of the page shows the node count and the versions (Threadwatch from `/api/status` → `version`, matter-server and matter.js split from the server's `sdk_version` by `serverVersions`). The release build bakes the version from `package.json` into the helper.
   - When the Matter server can't be reached, the header says only "Not connected" (the error is its tooltip and is shown on the connection screen).
   - Status colors are only `--ok`, `--warn` and `--bad`. Link quality (Wi-Fi signal, Thread links) uses five steps: those three plus `--okwarn` and `--warnbad` in between (`SIG_VAR`, `THREAD_SCALE`, `WIFI_SCALE`).
   - Blinds hide their (useless) On/Off cluster.
