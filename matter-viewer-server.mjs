@@ -249,8 +249,12 @@ const nodes = new Map();          // nodeKey -> node object
 // Only changes are stored. The last stored value per series is loaded at start, so a restart
 // doesn't write a duplicate either; the viewer holds each value until the next change.
 const lastRec = new Map();        // series -> last stored value
-for (const r of db.prepare(`SELECT s.series AS series, s.v AS v FROM samples s
-    JOIN (SELECT series, max(ts) AS mt FROM samples GROUP BY series) m ON s.series = m.series AND s.ts = m.mt`).all()) lastRec.set(r.series, r.v);
+function loadLastRec() {
+  lastRec.clear();
+  for (const r of db.prepare(`SELECT s.series AS series, s.v AS v FROM samples s
+      JOIN (SELECT series, max(ts) AS mt FROM samples GROUP BY series) m ON s.series = m.series AND s.ts = m.mt`).all()) lastRec.set(r.series, r.v);
+}
+loadLastRec();
 function numeric(v) {
   if (typeof v === "number" && Number.isFinite(v)) return v;
   if (typeof v === "bigint") return Number(v);
@@ -394,6 +398,56 @@ async function applySource(next) {
   else { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectMatter, retry); }
 }
 
+/* ---------- export, import, delete (Settings → Data) ---------- */
+// Everything tied to the device numbers of a Matter server, so it can be kept apart when switching servers.
+// Not included: the Matter server choice and the --lan password.
+const DEVICE_KEYS = ["vis", "aliases", "nodeRoom", "tracked", "groups", "order", "cardHide", "nodeTimeout", "nodeIcon", "nodeType"];
+const EXPORT_FORMAT = "threadwatch-data";
+function exportData() {
+  return {
+    format: EXPORT_FORMAT, version: 1, app: VERSION, exportedAt: Date.now(), matterServer: DEMO ? "demo" : MATTER_WS, config,
+    samples: db.prepare("SELECT series, ts, v FROM samples ORDER BY series, ts").all().map(r => [r.series, r.ts, r.v]),
+    events: db.prepare("SELECT ts, node, kind, detail FROM events ORDER BY ts").all().map(r => [r.ts, r.node, r.kind, r.detail]),
+    batteryChanges: db.prepare("SELECT series, ts, per_day, life_days, from_pct, to_pct FROM battery_changes ORDER BY series, ts").all()
+      .map(r => [r.series, r.ts, r.per_day, r.life_days, r.from_pct, r.to_pct]),
+  };
+}
+function inTransaction(fn) {
+  db.exec("BEGIN");
+  try { fn(); db.exec("COMMIT"); } catch (e) { db.exec("ROLLBACK"); throw e; }
+}
+// Deletes the device data; rooms (the list), general settings and color presets for all lights stay.
+function deleteDeviceData() {
+  inTransaction(() => {
+    db.exec("DELETE FROM samples; DELETE FROM events; DELETE FROM battery_changes;");
+    const next = { ...config };
+    for (const k of DEVICE_KEYS) delete next[k];
+    if (Array.isArray(next.colorPresets)) next.colorPresets = next.colorPresets.filter(p => p && p.all);
+    config = next; setKV.run("config", JSON.stringify(config));
+  });
+  loadLastRec();
+  if (wsOk) recordAllTracked();
+}
+// Replaces settings and data with an export's. Throws with a readable message if the file doesn't fit.
+function importData(d) {
+  if (!d || d.format !== EXPORT_FORMAT) throw new Error("This is not a Threadwatch data export.");
+  if (!(d.version >= 1) || d.version > 1) throw new Error("This export is from a newer Threadwatch. Update first.");
+  const rows = (a, n) => Array.isArray(a) ? a.filter(r => Array.isArray(r) && r.length >= n) : [];
+  const samples = rows(d.samples, 3), events = rows(d.events, 3), changes = rows(d.batteryChanges, 2);
+  const num = v => typeof v === "number" && Number.isFinite(v) ? v : null;
+  inTransaction(() => {
+    db.exec("DELETE FROM samples; DELETE FROM events; DELETE FROM battery_changes;");
+    for (const [s, ts, v] of samples) if (typeof s === "string" && num(ts) !== null && num(v) !== null) insSample.run(s, ts, v);
+    for (const [ts, node, kind, detail] of events) if (num(ts) !== null && typeof node === "string" && typeof kind === "string") insEvent.run(ts, node, kind, typeof detail === "string" ? detail : null);
+    const insChange = db.prepare("INSERT INTO battery_changes (series, ts, per_day, life_days, from_pct, to_pct) VALUES (?, ?, ?, ?, ?, ?)");
+    for (const [s, ts, a, b, c, e] of changes) if (typeof s === "string" && num(ts) !== null) insChange.run(s, ts, num(a), num(b), num(c), num(e));
+    if (d.config && typeof d.config === "object" && !Array.isArray(d.config)) { config = migrateConfig({ ...d.config }); setKV.run("config", JSON.stringify(config)); }
+  });
+  loadLastRec();
+  if (wsOk) recordAllTracked();
+  return { samples: samples.length, events: events.length, batteryChanges: changes.length };
+}
+
 /* ---------- battery runtime estimate ---------- */
 // A battery change (or recharge) is a jump up of ≥ 10 %. Once it has held for 24 h, the old battery's
 // average drain rate (and its lifetime, if we saw it start) is saved in battery_changes and its raw
@@ -510,8 +564,8 @@ const sha = v => crypto.createHash("sha256").update(v).digest("hex");
 const sessionOf = req => (req.headers.cookie || "").split(/;\s*/).map(c => c.split("=")).find(([k]) => k === "mv_session")?.[1] || "";
 const authed = req => isLocal(req) || (LAN && !!auth && auth.sessions.includes(sha(sessionOf(req))));
 const failed = new Map();                                  // ip -> times of failed logins (10 per 15 min allowed)
-const LOGIN_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Threadwatch</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z' fill='white' stroke='%232f6fed' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%232f6fed'/%3E%3Ccircle cx='12' cy='12' r='1.6' fill='white'/%3E%3C/svg%3E">
-<style>:root{--bg:#f5f6f8;--panel:#fff;--text:#15171c;--muted:#6b7280;--line:#e2e5ea;--accent:#2f6fed;--bad:#d64545}
+const LOGIN_HTML = `<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Threadwatch</title><link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Cpath d='M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z' fill='white' stroke='%232f6fed' stroke-width='2' stroke-linejoin='round'/%3E%3Ccircle cx='12' cy='12' r='4' fill='%2316a05b'/%3E%3C/svg%3E">
+<style>:root{--bg:#f5f6f8;--panel:#fff;--text:#15171c;--muted:#6b7280;--line:#e2e5ea;--accent:#2f6fed;--bad:#d64545;--ok:#16a05b}
 @media (prefers-color-scheme:dark){:root{--bg:#0e1014;--panel:#171a20;--text:#e7e9ee;--muted:#8a92a2;--line:#2a2f39;--accent:#5b8cff}}
 body{margin:0;min-height:100vh;display:grid;place-items:center;background:var(--bg);color:var(--text);font:15px -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif}
 form{background:var(--panel);border:1px solid var(--line);border-radius:14px;padding:22px;width:min(340px,calc(100vw - 32px));box-sizing:border-box}
@@ -519,7 +573,7 @@ h1{font-size:20px;margin:0 0 6px;display:flex;align-items:center;gap:8px;letter-
 input,button{font:inherit;width:100%;box-sizing:border-box;border-radius:10px;padding:10px 12px}
 input{border:1px solid var(--line);background:var(--bg);color:var(--text)} button{margin-top:10px;border:0;background:var(--accent);color:#fff;font-weight:600}
 #err{color:var(--bad);font-size:13px;min-height:18px;margin-top:8px}</style></head><body>
-<form id="f"><h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="color:var(--accent)"/><circle cx="12" cy="12" r="4" fill="var(--accent)"/><circle cx="12" cy="12" r="1.6" fill="var(--panel)"/></svg><span>Thread<b>watch</b></span></h1><p>Enter the password the companion server printed when it was started with --lan.</p>
+<form id="f"><h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" style="color:var(--accent)"/><circle cx="12" cy="12" r="4" fill="var(--ok)"/></svg><span>Thread<b>watch</b></span></h1><p>Enter the password the companion server printed when it was started with --lan.</p>
 <input type="text" name="username" value="matter-viewer" autocomplete="username" hidden>
 <input id="pw" type="password" autocomplete="current-password" autofocus placeholder="Password"><button>Log in</button><div id="err"></div></form>
 <script>f.onsubmit = async e => { e.preventDefault();
@@ -559,6 +613,16 @@ const server = http.createServer(async (req, res) => {
       return json(res, 200, { ok: true, version: VERSION, update, demo: DEMO, matter: wsOk, matterWs: MATTER_WS, nodes: nodes.size, tracked: tracked().length, samples: count, keepDays: keepDays(), oldest: db.prepare("SELECT min(ts) AS t FROM samples WHERE series NOT LIKE '%/47/12'").get().t });
     }
     if (url.pathname === "/api/config" && req.method === "GET") return json(res, 200, config);
+    if (url.pathname === "/api/data/export" && req.method === "GET") {
+      const name = `threadwatch-data-${new Date().toISOString().slice(0, 10)}.json`;
+      res.writeHead(200, { "content-type": "application/json", "content-disposition": `attachment; filename="${name}"`, "cache-control": "no-store" });
+      return res.end(JSON.stringify(exportData()));
+    }
+    if (url.pathname === "/api/data/import" && req.method === "POST") {
+      let d; try { d = JSON.parse(await readBody(req, 512e6)); } catch { return json(res, 400, { error: "The file can't be read (not JSON)." }); }
+      try { return json(res, 200, { ok: true, ...importData(d) }); } catch (e) { return json(res, 400, { error: e.message }); }
+    }
+    if (url.pathname === "/api/data/delete" && req.method === "POST") { deleteDeviceData(); return json(res, 200, { ok: true }); }
     if (url.pathname === "/api/matter" && req.method === "GET")
       return json(res, 200, { ...source, effective: DEMO ? null : MATTER_WS, connected: wsOk, haPort: HA_PORT });
     if (url.pathname === "/api/matter" && req.method === "PUT") {

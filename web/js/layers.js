@@ -54,7 +54,7 @@ export function closeModal() {
 document.getElementById("modal").addEventListener("click", ev => { if (ev.target.id === "modal") closeModal(); });
 // Settings: categories on the left, the chosen one on the right. Most settings apply at once;
 // the Matter server is switched with its Connect button.
-const STABS = [["general", "General"], ["actions", "Actions"], ["rooms", "Rooms"], ["history", "History"], ["updates", "Updates"], ["advanced", "Advanced"]];
+const STABS = [["general", "General"], ["actions", "Actions"], ["rooms", "Rooms"], ["history", "History"], ["data", "Data"], ["updates", "Updates"], ["advanced", "Advanced"]];
 const CLOSE_ICON = `<svg class="i" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg>`;
 export async function openSettings() {
   await refreshStatus();
@@ -74,7 +74,7 @@ function keepDrafts() {
 }
 export function renderSettings() {
   keepDrafts();
-  const tabs = STABS.filter(([id]) => id !== "updates" || (backend && !backend.demo));
+  const tabs = STABS.filter(([id]) => id === "updates" ? backend && !backend.demo : id === "data" ? backend && backend.demo !== "web" : true);
   const tab = tabs.some(([id]) => id === S.settingsTab) ? S.settingsTab : "general";
   openModal(`<div class="settings">
     <nav class="stabs"><h2>Settings</h2>${tabs.map(([id, label]) => `<button class="${id === tab ? "act" : ""}" data-act="stab" data-v="${id}">${label}</button>`).join("")}</nav>
@@ -109,6 +109,11 @@ const SETTINGS = {
   updates: () => `<h3>Updates</h3>
       <label style="display:flex;align-items:center;gap:8px;padding:5px 0;cursor:pointer"><input type="checkbox" data-act="updatecheck" ${prefs.updateCheck === false ? "" : "checked"}> Check GitHub for a new release once a day</label>
       <p class="small muted" style="margin:0">A new release is shown in the footer with a link to its release notes. The check sends nothing about your home.</p>`,
+  data: () => `<h3>Data</h3>
+    <p class="small muted" style="margin:0 0 12px">Names, the rooms and groups of devices, hidden values, history, the offline log and battery records are tied to the device numbers of the Matter server in use. Every server numbers its devices itself. Before switching to another one, export them and delete them; import the file again when you switch back.</p>
+    <div class="datarow"><span><b>Export</b><span class="small muted">Download all of it as one file.</span></span><a class="btn" href="api/data/export" download>Export</a></div>
+    <div class="datarow"><span><b>Import</b><span class="small muted">Replace the current data with an exported file.</span></span><label class="btn">Import…<input type="file" accept=".json,application/json" data-act="dataimport" hidden></label></div>
+    <div class="datarow"><span><b>Delete</b><span class="small muted">Start clean. Kept: the list of rooms, general settings, color presets for all lights and the Matter server choice.</span></span><button class="btn danger" data-act="datadelete">Delete…</button></div>`,
   advanced: () => `<h3>Advanced</h3>
     <div class="row"><button class="btn" data-act="resetvis">Reset hidden/shown endpoints</button>${backend && backend.demo ? "" : `<button class="btn" data-act="openDash">Open developer dashboard</button>`}</div>
     ${S.serverInfo ? `<details style="margin-top:16px"><summary class="small muted" style="cursor:pointer">Matter server info</summary><p class="small muted mono" style="white-space:pre-wrap">${esc(toJSON(S.serverInfo, 2))}</p></details>` : ""}
@@ -121,29 +126,35 @@ function matterHtml() {
   if (backend.demo) return `<p class="small muted" style="margin:0">The demo uses simulated devices. Normally you choose here where Threadwatch finds the Matter server: its own, the one of Home Assistant or another one.</p>`;
   const d = S.msrcDraft || { mode: "integrated" }, cur = S.msrc, port = (cur && cur.haPort) || 5580;
   const opt = (mode, title, text, extra = "", after = "") => `<label class="srcopt${d.mode === mode ? " act" : ""}"><input type="radio" name="msrc" data-act="msrc" value="${mode}"${d.mode === mode ? " checked" : ""}>
-    <span><b>${title}</b><span class="small muted">${text}</span>${d.mode === mode ? extra + connectRow() + after : ""}</span></label>`;
+    <span><b>${title}</b><span class="small muted">${text}</span>${d.mode === mode ? extra + connectBlock() + after : ""}</span></label>`;
   return opt("integrated", "Integrated", "Threadwatch runs its own Matter server on this computer. Add devices with a pairing code from the app they are set up in.")
     + opt("ha", "Home Assistant", "Use the Matter server of Home Assistant's Matter integration. You see the devices Home Assistant controls.",
       `<input class="txt" id="hahost" value="${esc(d.haHost || "")}" placeholder="homeassistant.local or 192.168.1.10" autocomplete="off">`,
       `<span class="small muted" style="margin-top:6px">Threadwatch connects to port ${port}. Home Assistant's Matter Server add-on keeps that port closed until you enter ${port} under its Configuration → Network.</span>`)
     + opt("manual", "Manual", "Any Matter server with the python-matter-server WebSocket API.",
-      `<input class="txt" id="msurl" value="${esc(d.url || "")}" placeholder="ws://ip.address:port/ws" autocomplete="off">`)
-    + `<p class="small muted" style="margin:10px 0 0">Rooms, names and history belong to the device numbers of a Matter server. Every server numbers its devices itself, so after switching to another one they may point to other devices.</p>`;
+      `<input class="txt" id="msurl" value="${esc(d.url || "")}" placeholder="ws://ip.address:port/ws" autocomplete="off">`);
 }
-// Inside the chosen option: Connect (only once something differs from the server in use, or it isn't reachable), then the state.
-function connectRow() {
+// Inside the chosen option. Integrated: nothing while in use (the logo shows the connection); a Switch button
+// otherwise. Home Assistant and Manual: Connect only once the address differs from the server in use, then the state.
+// Before a switch, a notice points to Settings → Data.
+function connectBlock() {
   const d = S.msrcDraft || {}, cur = S.msrc, msg = S.msrcMsg;
-  const same = cur && cur.mode === d.mode && (d.mode !== "ha" || (d.haHost || "") === (cur.haHost || "")) && (d.mode !== "manual" || (d.url || "") === (cur.url || ""));
-  const status = msg ? msg.text : same ? (cur.connected ? "Connected to " : "Not connected to ") + cur.effective : "";
-  const showBtn = S.msrcBusy || (msg ? msg.err : !same || !cur.connected);   // after a successful Connect: just the state
-  return `<span class="srcrow">${showBtn ? `<button class="btn primary small" data-act="msrcsave"${S.msrcBusy ? " disabled" : ""}>${S.msrcBusy ? "Connecting…" : "Connect"}</button>` : ""}
-    ${status ? `<span class="small ${msg ? (msg.err ? "bad" : "ok") : same && cur.connected ? "ok" : "muted"}">${esc(status)}</span>` : ""}</span>`;
+  const val = d.mode === "ha" ? d.haHost || "" : d.mode === "manual" ? d.url || "" : "";
+  const inUse = !!cur && cur.mode === d.mode && (d.mode === "integrated" || val === ((d.mode === "ha" ? cur.haHost : cur.url) || ""));
+  const switching = !inUse && (d.mode === "integrated" || val !== "");
+  const notice = switching && !(msg && !msg.err) ? `<span class="small switchnote">Rooms, names and history are tied to the device numbers of the Matter server in use, and every server numbers its devices itself.
+    Export and delete them before switching: <a role="button" data-act="stab" data-v="data">Settings → Data</a>.</span>` : "";
+  const btn = S.msrcBusy ? `<button class="btn primary small" disabled>Connecting…</button>`
+    : switching || (msg && msg.err) ? `<button class="btn primary small" data-act="msrcsave">${d.mode === "integrated" ? "Switch" : "Connect"}</button>` : "";
+  const status = msg ? `<span class="small ${msg.err ? "bad" : "ok"}">${esc(msg.text)}</span>`
+    : inUse && d.mode !== "integrated" ? `<span class="small ${cur.connected ? "ok" : "muted"}">${esc((cur.connected ? "Connected to " : "Not connected to ") + cur.effective)}</span>` : "";
+  return `<span class="srcblock">${notice}${btn || status ? `<span class="srcrow">${btn}${status}</span>` : ""}</span>`;
 }
-// typing in an address field: update Connect and the state without re-rendering (keeps the focus)
+// typing in an address field: update the notice, Connect and the state without re-rendering (keeps the focus)
 export function matterDraftChanged() {
   keepDrafts(); S.msrcMsg = null;
-  const row = document.querySelector("#modal .srcopt.act .srcrow");
-  if (row) row.outerHTML = connectRow();
+  const block = document.querySelector("#modal .srcopt.act .srcblock");
+  if (block) block.outerHTML = connectBlock();
 }
 export async function saveMatterSource() {
   keepDrafts();
@@ -154,7 +165,7 @@ export async function saveMatterSource() {
   catch (e) { j = { error: String(e.message || e) }; }
   S.msrcBusy = false;
   if (r && r.ok) {
-    S.msrcMsg = { text: d.mode === "integrated" ? "Starting Threadwatch's Matter server …" : "Connected to " + j.url };
+    S.msrcMsg = d.mode === "integrated" ? null : { text: "Connected to " + j.url };     // Integrated: the logo shows it
     S.msrcDraft = null;
     S.nodes.clear();
     if (S.ws) { const w = S.ws; S.ws = null; w.close(); }
@@ -204,4 +215,36 @@ export async function startQueue() {
 export function toast(msg, err) {
   const t = document.createElement("div"); t.className = "toast" + (err ? " err" : ""); t.textContent = msg;
   document.getElementById("toasts").appendChild(t); setTimeout(() => t.remove(), err ? 6000 : 3200);
+}
+
+// Settings → Data: confirmations replace the Settings dialog; Cancel goes back to it
+const BACK = `<button class="btn" data-act="databack">Cancel</button>`;
+export function confirmDataDelete() {
+  openModal(`<h2>Delete the device data?</h2>
+    <p class="small muted">Names, the rooms and groups of devices, hidden values, history, the offline log and battery records are deleted. This can't be undone; export them first to keep a copy.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">${BACK}<a class="btn" href="api/data/export" download>Export</a><button class="btn danger" data-act="datadeleteok">Delete</button></div>`);
+}
+export async function deleteData() {
+  const r = await fetch("api/data/delete", { method: "POST" }).catch(() => null);
+  if (r && r.ok) location.reload(); else toast("Deleting failed", "err");
+}
+let importText = null;
+export async function chooseImport(file) {
+  if (!file) return;
+  importText = await file.text();
+  let d = null; try { d = JSON.parse(importText); } catch (e) {}
+  if (!d || d.format !== "threadwatch-data") { importText = null; toast("This is not a Threadwatch data export", "err"); return; }
+  const n = (d.samples || []).length, when = d.exportedAt ? new Date(d.exportedAt).toLocaleString() : "an unknown date";
+  openModal(`<h2>Import this file?</h2>
+    <p class="small muted">Exported on ${esc(when)}${d.matterServer ? ` from <span class="mono">${esc(String(d.matterServer))}</span>` : ""}, with ${n.toLocaleString()} history values.
+      It replaces the current names, rooms and groups of devices, history, offline log and battery records.</p>
+    <div class="row" style="justify-content:flex-end;margin-top:14px">${BACK}<button class="btn primary" data-act="dataimportok">Import</button></div>`);
+}
+export async function importData() {
+  if (!importText) return;
+  const r = await fetch("api/data/import", { method: "POST", headers: { "content-type": "application/json" }, body: importText }).catch(() => null);
+  importText = null;
+  if (r && r.ok) { location.reload(); return; }
+  let msg = "Import failed"; try { msg = (await r.json()).error || msg; } catch (e) {}
+  toast(msg, "err");
 }

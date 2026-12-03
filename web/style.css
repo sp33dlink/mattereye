@@ -35,16 +35,15 @@ header{position:sticky;top:0;z-index:20;background:color-mix(in srgb,var(--bg) 8
 .fbrand{display:inline-flex;align-items:center;gap:5px;font-weight:650;color:var(--text);letter-spacing:-.01em}
 .fbrand b{font-weight:inherit;color:var(--accent)}
 .logo.flogo{width:16px;height:16px}
-.flogo .iris{fill:var(--accent)} .flogo .eye{animation:none!important}
+.flogo .eye{animation:none!important}
 .pagefoot a.upd{color:var(--accent);font-weight:600;text-decoration:none} .pagefoot a.upd:hover{text-decoration:underline}
 a.fhome{display:inline-flex;align-items:center;gap:6px;color:inherit;text-decoration:none} a.fhome:hover .fbrand>span,a.fhome:hover .fver{text-decoration:underline}
 .brand{font-weight:650;font-size:15px;display:flex;align-items:center;gap:7px;letter-spacing:-.01em}
 .brand b{font-weight:inherit;color:var(--accent)}
-/* logo: the iris shows the connection (green connected, red error, grey connecting: then the eye blinks) */
+/* logo: the eye is a solid dot showing the connection (green connected, red error, grey connecting: then the eye blinks) */
 .logo{width:24px;height:24px;flex:none}
 .logo .lid{fill:none;stroke:var(--accent);stroke-width:2;stroke-linejoin:round}
 .logo .iris{fill:var(--off);transition:fill .3s} .logo.on .iris{fill:var(--ok)} .logo.err .iris{fill:var(--bad)}
-.logo .pupil{fill:var(--bg)}
 .logo .eye{transform-box:view-box;transform-origin:12px 12px}
 .logo:not(.on):not(.err) .eye{animation:blink 2.6s ease-in-out infinite}
 @keyframes blink{0%,86%,100%{transform:scaleY(1)}93%{transform:scaleY(.08)}}
@@ -262,7 +261,13 @@ input[type=range].ctk:disabled{opacity:.35}
 .srcrow{display:flex;align-items:center;gap:10px;margin-top:8px}
 .srcrow>.small{flex:1;min-width:0}
 .srcrow>.btn{flex:none}
-.srcrow:empty{display:none}
+.srcblock{display:flex;flex-direction:column}
+.switchnote{margin-top:8px;padding:8px 10px;border-radius:8px;background:color-mix(in srgb,var(--warn) 12%,transparent);color:var(--text)}
+.switchnote a{cursor:pointer;font-weight:600}
+.datarow{display:flex;align-items:center;gap:12px;padding:10px 0;border-top:1px solid var(--line)}
+.datarow>span{flex:1;display:flex;flex-direction:column;gap:2px}
+.datarow .btn{flex:none;text-decoration:none}
+a.btn{color:inherit;text-decoration:none}
 @media (max-width:700px){.settings{grid-template-columns:1fr;grid-template-rows:auto 1fr;height:86vh}
   .stabs{flex-direction:row;align-items:center;border-right:0;padding:10px;margin-right:44px;background:none}
   .settings{background:var(--panel2)} .spane{background:var(--panel);border-top:1px solid var(--line)} .sclose{top:9px;right:8px}

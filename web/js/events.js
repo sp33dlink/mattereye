@@ -7,7 +7,7 @@ import { dragging, render, scheduleRender, setDragging } from "./render.js";
 import { renderDrawer } from "./drawer.js";
 import { applyRead, refreshThread, resetGraphLayout } from "./graph.js";
 import { PING_TIMEOUT_S, busy, invoke, nodeOf, openNode, writeAttr } from "./commands.js";
-import { askText, closeModal, matterDraftChanged, openAdd, openModal, openSettings, renderSettings, saveMatterSource, setMatterMode, setSettingsTab, startQueue, toast } from "./layers.js";
+import { askText, chooseImport, closeModal, confirmDataDelete, deleteData, importData, matterDraftChanged, openAdd, openModal, openSettings, renderSettings, saveMatterSource, setMatterMode, setSettingsTab, startQueue, toast } from "./layers.js";
 import { groupById, groupEach, groupPower, groupState, memberEp, newRoom, roomName, uid } from "./rooms.js";
 import { applyColor, colorCaps, kelvinRgb, openColorPicker, pkAction, rgbCss } from "./color.js";
 import { TIP, hideTip } from "./tips.js";
@@ -167,6 +167,10 @@ document.addEventListener("click", async ev => {
     case "stab": setSettingsTab(t.dataset.v); break;
     case "theme": prefs.theme = t.dataset.v; savePrefs(); applyTheme(); renderSettings(); break;
     case "msrcsave": saveMatterSource(); break;
+    case "datadelete": confirmDataDelete(); break;
+    case "datadeleteok": deleteData(); break;
+    case "dataimportok": importData(); break;
+    case "databack": openSettings(); break;
     case "resetvis": prefs.vis = {}; savePrefs(); toast("Endpoint visibility reset"); render(); break;
     case "openDash": window.open(defaultWsUrl().replace(/^ws/, "http").replace(/\/ws$/, "/"), "_blank"); break;
   }
@@ -239,6 +243,7 @@ document.addEventListener("change", async ev => {
   if (a === "cmdtimeout") { if (v >= 1) { prefs.cmdTimeout = v; savePrefs(); renderDrawer(); } return; }
   if (a === "nodetimeout") { if (v >= 1) prefs.nodeTimeout[k] = v; else delete prefs.nodeTimeout[k]; savePrefs(); t.blur(); renderDrawer(); return; }
   if (a === "msrc") { setMatterMode(t.value); return; }
+  if (a === "dataimport") { chooseImport(t.files && t.files[0]); t.value = ""; return; }
   if (a === "updatecheck") { prefs.updateCheck = t.checked; savePrefs(); setTimeout(() => refreshStatus().then(render), 4000); return; }
   if (a === "keepdays") {
     const d = Number(t.value);
