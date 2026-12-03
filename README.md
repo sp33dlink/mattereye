@@ -1,4 +1,4 @@
-# Threadwatch
+# <img src="docs/logo.svg" alt="" height="34" align="top"> Threadwatch [![Latest release](https://img.shields.io/github/v/release/sp33dlink/Threadwatch?label=release&color=2f6fed)](https://github.com/sp33dlink/Threadwatch/releases/latest)
 
 **See what your Matter devices are really doing.** Which battery dies next, which Thread link is weak, which sensor dropped offline three times last night. Threadwatch is a local dashboard that answers this and records it over time, without a cloud and without moving your devices out of the app they are set up in.
 
@@ -88,7 +88,7 @@ You then see the devices that server already controls (with Home Assistant: ever
 
 The Matter server's WebSocket has no password: anyone who can reach port 5580 can control your devices. Only open it on a home network you trust.
 
-Rooms, names and history belong to a server's device numbers, and every server numbers its devices itself. After switching to another Matter server they may point to other devices.
+Rooms, names and history belong to a server's device numbers, and every server numbers its devices itself. Before switching to another Matter server, open **Settings → Data**: **Export** saves all of it in one file, **Delete** starts clean (the list of rooms and general settings stay), and **Import** brings a file back when you switch back.
 
 ### Option 3: Docker (Linux)
 

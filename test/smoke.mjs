@@ -34,6 +34,22 @@ try {
   const foreignHost = await new Promise(r => http.get({ host: "127.0.0.1", port: stack.port, path: "/", headers: { host: "evil.example" } }, res => { res.resume(); r(res.statusCode); }).on("error", () => r(0)));
   check("unknown host name is refused (DNS rebinding)", foreignHost === 403, String(foreignHost));
 
+  // Settings → Data: export, delete, import (restores everything for the page checks below)
+  {
+    const post = (p, body) => fetch(base + p, { method: "POST", headers: { origin: base, "content-type": "application/json" }, body });
+    const exp = await fetch(base + "/api/data/export");
+    const file = await exp.text(), d = JSON.parse(file);
+    check("export downloads settings and history", exp.headers.get("content-disposition")?.startsWith("attachment") && d.format === "threadwatch-data" && d.samples.length > 0 && d.events.length > 0 && !!d.config.groups, JSON.stringify({ samples: d.samples?.length, events: d.events?.length }));
+    check("delete refuses a foreign page", (await fetch(base + "/api/data/delete", { method: "POST", headers: { origin: "http://evil.example" } })).status === 403);
+    check("delete", (await post("/api/data/delete", "")).status === 200);
+    const after = await (await fetch(base + "/api/data/export")).json();
+    // only the current battery levels are recorded again right away, as the start of the new history
+    check("… removes device data, keeps rooms", after.samples.every(s => s[0].endsWith("/47/12")) && after.samples.length < d.samples.length && after.events.length === 0 && !after.config.groups && !after.config.aliases && Array.isArray(after.config.rooms) && after.config.rooms.length === d.config.rooms.length, JSON.stringify(after.config).slice(0, 200));
+    check("import refuses other files", (await post("/api/data/import", '{"hello":1}')).status === 400);
+    const imp = await post("/api/data/import", file), ij = await imp.json();
+    const back = await (await fetch(base + "/api/data/export")).json();
+    check("import restores everything", imp.status === 200 && ij.samples === d.samples.length && back.samples.length >= d.samples.length && back.events.length === d.events.length && JSON.stringify(back.config.groups) === JSON.stringify(d.config.groups), JSON.stringify(ij));
+  }
   check("demo mode keeps its Matter server", (await fetch(base + "/api/matter", { method: "PUT", headers: { origin: base }, body: '{"mode":"integrated"}' })).status === 409);
 
   /* ---------- choosing the Matter server (helper without --demo) ---------- */
@@ -109,7 +125,7 @@ try {
       await page.eval(`document.querySelector('[data-act="settings"]').click()`);
       await page.waitFor(`!!document.querySelector("#modal .settings .stabs")`).catch(() => {});
       const st = await page.eval(`[...document.querySelectorAll(".stabs button")].map(b => b.textContent)`);
-      check("Settings show their categories", JSON.stringify(st) === JSON.stringify(["General", "Actions", "Rooms", "History", "Advanced"]), JSON.stringify(st));
+      check("Settings show their categories", JSON.stringify(st) === JSON.stringify(["General", "Actions", "Rooms", "History", "Data", "Advanced"]), JSON.stringify(st));
       check("… the demo explains its Matter server", await page.eval(`!document.querySelector('[data-act="msrc"]') && document.querySelector(".spane").textContent.includes("simulated devices")`));
       await page.eval(`document.querySelector('[data-act="theme"][data-v="light"]').click()`);
       check("… the theme can be chosen", await page.eval(`document.documentElement.dataset.theme === "light" && getComputedStyle(document.body).backgroundColor === "rgb(245, 246, 248)"`));
