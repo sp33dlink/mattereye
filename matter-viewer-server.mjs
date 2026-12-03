@@ -292,13 +292,16 @@ prune(); setInterval(prune, 6 * 3600 * 1000);
 
 /* ---------- connection to the Matter server ---------- */
 let ws = null, wsOk = false, msgId = 0, retry = 1000, reconnectTimer = null;
+// Events of a socket that was replaced (after a switch) are ignored, so a late close can't disturb the new one.
 function connectMatter() {
-  ws = new WebSocket(MATTER_WS);
+  const sock = ws = new WebSocket(MATTER_WS);
   ws.onopen = () => {
+    if (ws !== sock) return;
     wsOk = true; retry = 1000; log("connected to", MATTER_WS);
     ws.send(JSON.stringify({ message_id: "start-" + (++msgId), command: "start_listening", args: {} }));
   };
   ws.onmessage = ev => {
+    if (ws !== sock) return;
     let m; try { m = parseJSON(String(ev.data)); } catch { return; }
     if (typeof m.message_id === "string" && m.message_id.startsWith("start-") && Array.isArray(m.result)) {
       for (const n of m.result) {
@@ -331,6 +334,7 @@ function connectMatter() {
     }
   };
   ws.onclose = () => {
+    if (ws !== sock) return;
     if (wsOk) log("lost connection to the Matter server, retrying …");
     wsOk = false;
     clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectMatter, retry); retry = Math.min(retry * 2, 15000);
@@ -394,8 +398,9 @@ async function applySource(next) {
   MATTER_WS = url; nodes.clear();
   for (const s of proxied) s.destroy();
   retry = matterProc ? 4000 : 500;
-  if (ws && ws.readyState <= 1) ws.close();             // its onclose connects again, to the new address
-  else { clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectMatter, retry); }
+  const old = ws; ws = null; wsOk = false;
+  try { old?.close(); } catch {}
+  clearTimeout(reconnectTimer); reconnectTimer = setTimeout(connectMatter, retry);
 }
 
 /* ---------- export, import, delete (Settings → Data) ---------- */
