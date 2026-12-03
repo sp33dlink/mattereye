@@ -119,20 +119,31 @@ function matterHtml() {
   if (!backend) return `<p class="small muted" style="margin:0 0 8px">WebSocket address of the Matter server.</p>
     <div class="row"><input class="txt" id="wsurl2" style="flex:1" value="${esc(defaultWsUrl())}" placeholder="ws://ip.address:port/ws"><button class="btn primary" data-act="savesettings">Connect</button></div>`;
   if (backend.demo) return `<p class="small muted" style="margin:0">The demo uses simulated devices. Normally you choose here where Threadwatch finds the Matter server: its own, the one of Home Assistant or another one.</p>`;
-  const d = S.msrcDraft || { mode: "integrated" }, cur = S.msrc, port = (cur && cur.haPort) || 5580, msg = S.msrcMsg;
-  const opt = (mode, title, text, extra = "") => `<label class="srcopt${d.mode === mode ? " act" : ""}"><input type="radio" name="msrc" data-act="msrc" value="${mode}"${d.mode === mode ? " checked" : ""}>
-    <span><b>${title}</b><span class="small muted">${text}</span>${d.mode === mode ? extra : ""}</span></label>`;
-  const status = msg ? msg.text : cur ? (cur.connected ? "Connected to " : "Not connected to ") + cur.effective : "";
+  const d = S.msrcDraft || { mode: "integrated" }, cur = S.msrc, port = (cur && cur.haPort) || 5580;
+  const opt = (mode, title, text, extra = "", after = "") => `<label class="srcopt${d.mode === mode ? " act" : ""}"><input type="radio" name="msrc" data-act="msrc" value="${mode}"${d.mode === mode ? " checked" : ""}>
+    <span><b>${title}</b><span class="small muted">${text}</span>${d.mode === mode ? extra + connectRow() + after : ""}</span></label>`;
   return opt("integrated", "Integrated", "Threadwatch runs its own Matter server on this computer. Add devices with a pairing code from the app they are set up in.")
     + opt("ha", "Home Assistant", "Use the Matter server of Home Assistant's Matter integration. You see the devices Home Assistant controls.",
-      `<input class="txt" id="hahost" value="${esc(d.haHost || "")}" placeholder="homeassistant.local or 192.168.1.10" autocomplete="off">
-      <span class="small muted">Threadwatch connects to port ${port}. Home Assistant's Matter Server add-on keeps that port closed until you enter ${port} under its Configuration → Network.</span>`)
+      `<input class="txt" id="hahost" value="${esc(d.haHost || "")}" placeholder="homeassistant.local or 192.168.1.10" autocomplete="off">`,
+      `<span class="small muted" style="margin-top:6px">Threadwatch connects to port ${port}. Home Assistant's Matter Server add-on keeps that port closed until you enter ${port} under its Configuration → Network.</span>`)
     + opt("manual", "Manual", "Any Matter server with the python-matter-server WebSocket API.",
       `<input class="txt" id="msurl" value="${esc(d.url || "")}" placeholder="ws://ip.address:port/ws" autocomplete="off">`)
-    + `<div class="row" style="margin-top:4px;align-items:center">
-      <span class="small ${msg && msg.err ? "bad" : "muted"}" style="flex:1">${esc(status)}</span>
-      <button class="btn primary" data-act="msrcsave"${S.msrcBusy ? " disabled" : ""}>${S.msrcBusy ? "Connecting…" : "Connect"}</button></div>
-    <p class="small muted" style="margin:10px 0 0">Rooms, names and history belong to the device numbers of a Matter server. Every server numbers its devices itself, so after switching to another one they may point to other devices.</p>`;
+    + `<p class="small muted" style="margin:10px 0 0">Rooms, names and history belong to the device numbers of a Matter server. Every server numbers its devices itself, so after switching to another one they may point to other devices.</p>`;
+}
+// Inside the chosen option: Connect (only once something differs from the server in use, or it isn't reachable), then the state.
+function connectRow() {
+  const d = S.msrcDraft || {}, cur = S.msrc, msg = S.msrcMsg;
+  const same = cur && cur.mode === d.mode && (d.mode !== "ha" || (d.haHost || "") === (cur.haHost || "")) && (d.mode !== "manual" || (d.url || "") === (cur.url || ""));
+  const status = msg ? msg.text : same ? (cur.connected ? "Connected to " : "Not connected to ") + cur.effective : "";
+  const showBtn = S.msrcBusy || (msg ? msg.err : !same || !cur.connected);   // after a successful Connect: just the state
+  return `<span class="srcrow">${showBtn ? `<button class="btn primary small" data-act="msrcsave"${S.msrcBusy ? " disabled" : ""}>${S.msrcBusy ? "Connecting…" : "Connect"}</button>` : ""}
+    ${status ? `<span class="small ${msg ? (msg.err ? "bad" : "ok") : same && cur.connected ? "ok" : "muted"}">${esc(status)}</span>` : ""}</span>`;
+}
+// typing in an address field: update Connect and the state without re-rendering (keeps the focus)
+export function matterDraftChanged() {
+  keepDrafts(); S.msrcMsg = null;
+  const row = document.querySelector("#modal .srcopt.act .srcrow");
+  if (row) row.outerHTML = connectRow();
 }
 export async function saveMatterSource() {
   keepDrafts();
